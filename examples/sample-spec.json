@@ -1,0 +1,42 @@
+{
+  "deck_title": "PPT 结尾金句页示例",
+  "theme": "golden-photo",
+  "title_font": "Hiragino Sans GB",
+  "body_font": "Hiragino Sans GB",
+  "jpeg_quality": 90,
+  "slides": [
+    {
+      "layout": "left-stack",
+      "title": "同行致远",
+      "subtitle": "因为彼此，才能走得更远。",
+      "background": "./bg-team-sunrise.jpg",
+      "calligraphy_image": "./calligraphy-tongxing.png",
+      "scrim": "auto"
+    },
+    {
+      "layout": "right-stack",
+      "title": "笃行不止",
+      "subtitle": "每一步，都在抵达更好的自己。",
+      "background": "./bg-snow-ridge.jpg",
+      "calligraphy_image": "./calligraphy-duxing.png",
+      "scrim": "auto"
+    },
+    {
+      "layout": "left-tall",
+      "title": "心有所向\n行而不辍",
+      "subtitle": "向着更远的光，继续出发。",
+      "background": "./bg-lighthouse.jpg",
+      "calligraphy_image": "./calligraphy-xinyousuoxiang.png",
+      "scrim": "auto"
+    },
+    {
+      "layout": "hybrid-inline",
+      "title": "善用",
+      "inline_text": "AI，让想法真正发生",
+      "subtitle": "从一次尝试开始，让 AI 走进日常工作。",
+      "background": "./bg-cliff-sunrise.jpg",
+      "calligraphy_image": "./calligraphy-shanyong.png",
+      "scrim": "auto"
+    }
+  ]
+}
