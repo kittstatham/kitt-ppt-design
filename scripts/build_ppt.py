@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""All-in-one 16:9 OOXML PPTX builder (stdlib + Pillow only) for kitt-ppt-design v3.0.
+"""All-in-one 16:9 OOXML PPTX builder (stdlib + Pillow only) for kitt-ppt-design v3.0.1.
 
-Unifies:
-  1. Blue-White dual-style presentation slides (`light` / `deep`, strictly isolated):
-     - cover, agenda, kpi-cards, compare-columns, role-matrix, timeline, summary
-  2. Cinematic closing-quote slides (`closing-quote`):
-     - left-stack, right-stack, left-tall, hybrid-inline, bottom-band
-     - Optical calligraphy alignment, auto WCAG gradient scrim, and `--emit-both` text fallback.
+Enforces:
+  - Strict capacity & schema validation (zero silent truncation of business content).
+  - Full XML escaping (text + attributes) and pre-write XML parse verification.
+  - Dynamic badge/title width allocation and minimum card height checks.
+  - Full backward compatibility with v2.0 closing-quote specs (`theme`, `title_font`, `body_font`, `bg_contrast_p10`).
 """
 
 from __future__ import annotations
@@ -21,11 +20,14 @@ from ooxml_core import (
     DEFAULT_FONT,
     SLIDE_H_IN,
     SLIDE_W_IN,
+    esc_attr,
+    esc_text,
     hex_to_rgb,
     measure_region_contrast,
     parse_hex,
     prepare_background_jpeg,
     prepare_calligraphy_png,
+    validate_enum,
     wrap_slide_xml,
     write_ooxml_package,
     xml_blue_shadow,
@@ -38,9 +40,8 @@ from ooxml_core import (
     xml_textbox,
 )
 
-# ---------------------------------------------------------------------------
-# Color Tokens (aligned with blue-white-design v3.4 + closing-quote v2.0)
-# ---------------------------------------------------------------------------
+VALID_STYLES = {"light", "deep"}
+
 BW = {
     "primary": "1D6EF5",
     "ink": "0F2A52",
@@ -154,6 +155,47 @@ class ShapeSeq:
         return v
 
 
+def validate_slide_capacity(slide_idx: int, stype: str, slide: Dict[str, Any]) -> None:
+    """Reject oversized arrays or mismatched matrix dimensions instead of silently truncating content."""
+    def check_max(field: str, items: Any, limit: int) -> None:
+        if items is None:
+            return
+        if not isinstance(items, list):
+            raise ValueError(f"Slide {slide_idx} ({stype}): '{field}' must be a list")
+        if len(items) > limit:
+            raise ValueError(
+                f"Slide {slide_idx} ({stype}): '{field}' has {len(items)} items (max {limit}). "
+                "Split into multiple slides instead of truncating content."
+            )
+
+    if stype == "agenda":
+        check_max("items", slide.get("items", []), 4)
+    elif stype == "kpi-cards":
+        check_max("kpis", slide.get("kpis", []), 4)
+        check_max("points", slide.get("points", []), 3)
+    elif stype == "compare-columns":
+        cols = slide.get("columns", [])
+        check_max("columns", cols, 3)
+        for ci, col in enumerate(cols, start=1):
+            check_max(f"columns[{ci}].cards", col.get("cards", []), 4)
+    elif stype == "role-matrix":
+        cols = slide.get("columns", [])
+        rows = slide.get("rows", [])
+        check_max("columns", cols, 3)
+        check_max("rows", rows, 4)
+        for ri, row in enumerate(rows, start=1):
+            cells = row.get("cells", [])
+            if len(cells) > len(cols):
+                raise ValueError(
+                    f"Slide {slide_idx} (role-matrix): rows[{ri}].cells has {len(cells)} cells "
+                    f"but only {len(cols)} columns are declared."
+                )
+    elif stype == "timeline":
+        check_max("steps", slide.get("steps", []), 5)
+    elif stype == "summary":
+        check_max("actions", slide.get("actions", []), 3)
+
+
 def add_standard_header(
     shapes: List[str],
     seq: ShapeSeq,
@@ -162,7 +204,6 @@ def add_standard_header(
     slide_no: int,
     total_slides: int,
 ) -> float:
-    """Render clean light/deep body slide header and return content top y (in inches)."""
     kicker = slide.get("kicker", "")
     title = slide.get("title", "")
     lead = slide.get("lead", "")
@@ -199,7 +240,6 @@ def add_standard_header(
         )
     )
 
-    # Subtle page number in top-right safe margin
     shapes.append(
         xml_textbox(
             seq.next(),
@@ -232,7 +272,6 @@ def add_standard_header(
         )
         content_top += 0.48
     else:
-        # Thin clean hairline divider
         shapes.append(
             xml_shape(
                 seq.next(),
@@ -267,10 +306,6 @@ def add_footer_note(shapes: List[str], seq: ShapeSeq, slide: Dict[str, Any], fon
     )
 
 
-# ---------------------------------------------------------------------------
-# Slide Builders (8 Slide Types)
-# ---------------------------------------------------------------------------
-
 def build_cover(slide: Dict[str, Any], style: str, font: str) -> Tuple[str, List[str]]:
     seq = ShapeSeq()
     shapes: List[str] = []
@@ -282,7 +317,6 @@ def build_cover(slide: Dict[str, Any], style: str, font: str) -> Tuple[str, List
 
     if style == "deep":
         bg = DEEP_HERO_BG
-        # Deep navy scrim card protecting white typography from bright blue right end
         shapes.append(
             xml_shape(
                 seq.next(),
@@ -297,200 +331,35 @@ def build_cover(slide: Dict[str, Any], style: str, font: str) -> Tuple[str, List
         )
         k_w = max(1.5, min(3.8, len(kicker) * 0.16 + 0.65))
         shapes.append(
-            xml_pill_badge(
-                seq.next(),
-                "封面标签",
-                kicker,
-                (1.25, 1.25, k_w, 0.36),
-                "FFFFFF",
-                BW["link"],
-                font_name=font,
-                font_size_pt=11.5,
-            )
+            xml_pill_badge(seq.next(), "封面标签", kicker, (1.25, 1.25, k_w, 0.36), "FFFFFF", BW["link"], font_name=font, font_size_pt=11.5)
         )
         shapes.append(
-            xml_textbox(
-                seq.next(),
-                "封面主标题",
-                title,
-                (1.25, 1.92, 10.6, 1.45),
-                font_name=font,
-                font_size_pt=38.0,
-                color_hex="FFFFFF",
-                bold=True,
-                line_spacing_pct=122000,
-                char_spacing=60,
-                anchor="t",
-            )
+            xml_textbox(seq.next(), "封面主标题", title, (1.25, 1.92, 10.6, 1.45), font_name=font, font_size_pt=38.0, color_hex="FFFFFF", bold=True, line_spacing_pct=122000, char_spacing=60, anchor="t")
         )
         if subtitle:
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    "封面副标题",
-                    subtitle,
-                    (1.25, 3.55, 10.2, 0.78),
-                    font_name=font,
-                    font_size_pt=17.5,
-                    color_hex="E8F1FF",
-                    anchor="t",
-                )
-            )
+            shapes.append(xml_textbox(seq.next(), "封面副标题", subtitle, (1.25, 3.55, 10.2, 0.78), font_name=font, font_size_pt=17.5, color_hex="E8F1FF", anchor="t"))
         if takeaway:
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    "结论卡片",
-                    (1.25, 4.55, 10.6, 1.02),
-                    prst="roundRect",
-                    radius_in=0.16,
-                    fill_xml=xml_solid_fill("082247", 72),
-                    line_xml=xml_line("60A5FA", 1.0, alpha_pct=45),
-                )
-            )
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    "核心结论",
-                    takeaway,
-                    (1.52, 4.72, 10.05, 0.68),
-                    font_name=font,
-                    font_size_pt=15.0,
-                    color_hex="FFFFFF",
-                    bold=True,
-                    anchor="ctr",
-                )
-            )
+            shapes.append(xml_shape(seq.next(), "结论卡片", (1.25, 4.55, 10.6, 1.02), prst="roundRect", radius_in=0.16, fill_xml=xml_solid_fill("082247", 72), line_xml=xml_line("60A5FA", 1.0, alpha_pct=45)))
+            shapes.append(xml_textbox(seq.next(), "核心结论", takeaway, (1.52, 4.72, 10.05, 0.68), font_name=font, font_size_pt=15.0, color_hex="FFFFFF", bold=True, anchor="ctr"))
         if meta:
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    "元信息",
-                    meta,
-                    (1.25, 6.02, 10.6, 0.38),
-                    font_name=font,
-                    font_size_pt=12.5,
-                    color_hex="DCE8FA",
-                    anchor="ctr",
-                )
-            )
+            shapes.append(xml_textbox(seq.next(), "元信息", meta, (1.25, 6.02, 10.6, 0.38), font_name=font, font_size_pt=12.5, color_hex="DCE8FA", anchor="ctr"))
     else:
         bg = LIGHT_HERO_BG
-        # Subtle decorative pale-blue glow circle on top-right
+        shapes.append(xml_shape(seq.next(), "浅蓝光晕", (8.60, 0.45, 4.10, 4.10), prst="ellipse", radius_in=None, fill_xml=xml_solid_fill("ABCFFF", 22)))
         shapes.append(
-            xml_shape(
-                seq.next(),
-                "浅蓝光晕",
-                (8.60, 0.45, 4.10, 4.10),
-                prst="ellipse",
-                radius_in=None,
-                fill_xml=xml_solid_fill("ABCFFF", 22),
-            )
-        )
-        # Main satin hero panel (opaque satin gradient prevents LibreOffice alpha-box seam)
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                "浅蓝白首屏面板",
-                (0.75, 0.72, 11.83, 6.06),
-                prst="roundRect",
-                radius_in=0.28,
-                fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 155.0),
-                line_xml=xml_line("C6DCFA", 1.15),
-                effect_xml=xml_blue_shadow("1D6EF5", 9, 18, 4),
-            )
+            xml_shape(seq.next(), "浅蓝白首屏面板", (0.75, 0.72, 11.83, 6.06), prst="roundRect", radius_in=0.28, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 155.0), line_xml=xml_line("C6DCFA", 1.15), effect_xml=xml_blue_shadow("1D6EF5", 9, 18, 4))
         )
         k_w = max(1.5, min(3.8, len(kicker) * 0.16 + 0.65))
-        shapes.append(
-            xml_pill_badge(
-                seq.next(),
-                "封面标签",
-                kicker,
-                (1.25, 1.25, k_w, 0.36),
-                BW["tint"],
-                BW["link"],
-                "B8D4FA",
-                font_name=font,
-                font_size_pt=11.5,
-            )
-        )
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                "封面主标题",
-                title,
-                (1.25, 1.92, 10.6, 1.45),
-                font_name=font,
-                font_size_pt=38.0,
-                color_hex=BW["ink"],
-                bold=True,
-                line_spacing_pct=122000,
-                char_spacing=60,
-                anchor="t",
-            )
-        )
+        shapes.append(xml_pill_badge(seq.next(), "封面标签", kicker, (1.25, 1.25, k_w, 0.36), BW["tint"], BW["link"], "B8D4FA", font_name=font, font_size_pt=11.5))
+        shapes.append(xml_textbox(seq.next(), "封面主标题", title, (1.25, 1.92, 10.6, 1.45), font_name=font, font_size_pt=38.0, color_hex=BW["ink"], bold=True, line_spacing_pct=122000, char_spacing=60, anchor="t"))
         if subtitle:
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    "封面副标题",
-                    subtitle,
-                    (1.25, 3.55, 10.2, 0.78),
-                    font_name=font,
-                    font_size_pt=17.0,
-                    color_hex=BW["muted"],
-                    anchor="t",
-                )
-            )
+            shapes.append(xml_textbox(seq.next(), "封面副标题", subtitle, (1.25, 3.55, 10.2, 0.78), font_name=font, font_size_pt=17.0, color_hex=BW["muted"], anchor="t"))
         if takeaway:
-            # Single lead callout bar with left 4px accent line (only allowed callout stripe)
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    "导语底框",
-                    (1.25, 4.55, 10.6, 0.98),
-                    prst="roundRect",
-                    radius_in=0.14,
-                    fill_xml=xml_solid_fill("E8F1FF"),
-                    line_xml=xml_line("C6DCFA", 0.9),
-                )
-            )
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    "导语强调线",
-                    (1.25, 4.67, 0.06, 0.74),
-                    prst="roundRect",
-                    radius_in=0.03,
-                    fill_xml=xml_solid_fill(BW["primary"]),
-                )
-            )
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    "核心结论",
-                    takeaway,
-                    (1.52, 4.70, 10.1, 0.68),
-                    font_name=font,
-                    font_size_pt=15.0,
-                    color_hex=BW["ink"],
-                    bold=True,
-                    anchor="ctr",
-                )
-            )
+            shapes.append(xml_shape(seq.next(), "导语底框", (1.25, 4.55, 10.6, 0.98), prst="roundRect", radius_in=0.14, fill_xml=xml_solid_fill("E8F1FF"), line_xml=xml_line("C6DCFA", 0.9)))
+            shapes.append(xml_shape(seq.next(), "导语强调线", (1.25, 4.67, 0.06, 0.74), prst="roundRect", radius_in=0.03, fill_xml=xml_solid_fill(BW["primary"])))
+            shapes.append(xml_textbox(seq.next(), "核心结论", takeaway, (1.52, 4.70, 10.1, 0.68), font_name=font, font_size_pt=15.0, color_hex=BW["ink"], bold=True, anchor="ctr"))
         if meta:
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    "元信息",
-                    meta,
-                    (1.25, 6.02, 10.6, 0.38),
-                    font_name=font,
-                    font_size_pt=12.5,
-                    color_hex=BW["muted"],
-                    anchor="ctr",
-                )
-            )
+            shapes.append(xml_textbox(seq.next(), "元信息", meta, (1.25, 6.02, 10.6, 0.38), font_name=font, font_size_pt=12.5, color_hex=BW["muted"], anchor="ctr"))
     return bg, shapes
 
 
@@ -498,97 +367,26 @@ def build_agenda(slide: Dict[str, Any], style: str, font: str, slide_no: int, to
     seq = ShapeSeq()
     shapes: List[str] = []
     top = add_standard_header(shapes, seq, slide, font, slide_no, total)
-    items = slide.get("items", [])[:4]
+    items = slide.get("items", [])
     n = max(1, len(items))
     gap = 0.24
-    usable_w = 11.83
-    card_w = (usable_w - gap * (n - 1)) / n
+    card_w = (11.83 - gap * (n - 1)) / n
     card_h = 4.35
     y0 = max(top + 0.12, 2.05)
 
     for idx, item in enumerate(items, start=1):
         cx = 0.75 + (idx - 1) * (card_w + gap)
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                f"章节卡-{idx}",
-                (cx, y0, card_w, card_h),
-                prst="roundRect",
-                radius_in=0.20,
-                fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0),
-                line_xml=xml_line(BW["border_soft"], 1.1),
-                effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5),
-            )
-        )
+        shapes.append(xml_shape(seq.next(), f"章节卡-{idx}", (cx, y0, card_w, card_h), prst="roundRect", radius_in=0.20, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line(BW["border_soft"], 1.1), effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5)))
         num_str = item.get("no", f"{idx:02d}")
         if style == "deep":
-            shapes.append(
-                xml_pill_badge(
-                    seq.next(),
-                    f"章节号-{idx}",
-                    num_str,
-                    (cx + 0.24, y0 + 0.28, 0.56, 0.44),
-                    BW["link"],
-                    "FFFFFF",
-                    font_name=font,
-                    font_size_pt=14.0,
-                )
-            )
+            shapes.append(xml_pill_badge(seq.next(), f"章节号-{idx}", num_str, (cx + 0.24, y0 + 0.28, 0.56, 0.44), BW["link"], "FFFFFF", font_name=font, font_size_pt=14.0))
         else:
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    f"章节号-{idx}",
-                    f"{num_str} /",
-                    (cx + 0.24, y0 + 0.26, 1.1, 0.44),
-                    font_name=font,
-                    font_size_pt=18.0,
-                    color_hex=BW["link"],
-                    bold=True,
-                    anchor="ctr",
-                )
-            )
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                f"章节标题-{idx}",
-                item.get("title", ""),
-                (cx + 0.24, y0 + 0.92, card_w - 0.48, 0.85),
-                font_name=font,
-                font_size_pt=18.0,
-                color_hex=BW["ink"],
-                bold=True,
-                anchor="t",
-            )
-        )
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                f"章节说明-{idx}",
-                item.get("desc", ""),
-                (cx + 0.24, y0 + 1.88, card_w - 0.48, 1.95),
-                font_name=font,
-                font_size_pt=13.0,
-                color_hex=BW["muted"],
-                line_spacing_pct=140000,
-                anchor="t",
-            )
-        )
+            shapes.append(xml_textbox(seq.next(), f"章节号-{idx}", f"{num_str} /", (cx + 0.24, y0 + 0.26, 1.1, 0.44), font_name=font, font_size_pt=18.0, color_hex=BW["link"], bold=True, anchor="ctr"))
+        shapes.append(xml_textbox(seq.next(), f"章节标题-{idx}", item.get("title", ""), (cx + 0.24, y0 + 0.92, card_w - 0.48, 0.85), font_name=font, font_size_pt=18.0, color_hex=BW["ink"], bold=True, anchor="t"))
+        shapes.append(xml_textbox(seq.next(), f"章节说明-{idx}", item.get("desc", ""), (cx + 0.24, y0 + 1.88, card_w - 0.48, 1.95), font_name=font, font_size_pt=13.0, color_hex=BW["muted"], line_spacing_pct=140000, anchor="t"))
         if item.get("tag"):
             b_bg, b_fg, b_ln = SEMANTIC_BADGES.get(item.get("tag_tone", "blue"), SEMANTIC_BADGES["blue"])
-            shapes.append(
-                xml_pill_badge(
-                    seq.next(),
-                    f"章节标签-{idx}",
-                    item["tag"],
-                    (cx + 0.24, y0 + card_h - 0.56, min(card_w - 0.48, 1.85), 0.30),
-                    b_bg,
-                    b_fg,
-                    b_ln,
-                    font_name=font,
-                    font_size_pt=10.0,
-                )
-            )
+            shapes.append(xml_pill_badge(seq.next(), f"章节标签-{idx}", item["tag"], (cx + 0.24, y0 + card_h - 0.56, min(card_w - 0.48, 1.85), 0.30), b_bg, b_fg, b_ln, font_name=font, font_size_pt=10.0))
     add_footer_note(shapes, seq, slide, font)
     return LIGHT_PAGE_BG, shapes
 
@@ -597,86 +395,28 @@ def build_kpi_cards(slide: Dict[str, Any], style: str, font: str, slide_no: int,
     seq = ShapeSeq()
     shapes: List[str] = []
     top = add_standard_header(shapes, seq, slide, font, slide_no, total)
-
-    kpis = slide.get("kpis", [])[:4]
-    points = slide.get("points", [])[:3]
+    kpis = slide.get("kpis", [])
+    points = slide.get("points", [])
     y_cur = top + 0.08
 
     if kpis:
         n = len(kpis)
         gap = 0.22
         cw = (11.83 - gap * (n - 1)) / n
-        ch = 1.98 if points else 3.20
+        ch = 2.02 if points else 3.20
+        val_pt = 26.0 if n == 4 else 30.0
         for idx, k in enumerate(kpis, start=1):
             cx = 0.75 + (idx - 1) * (cw + gap)
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    f"KPI卡-{idx}",
-                    (cx, y_cur, cw, ch),
-                    prst="roundRect",
-                    radius_in=0.18,
-                    fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0),
-                    line_xml=xml_line(BW["border_soft"], 1.1),
-                    effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5),
-                )
-            )
+            shapes.append(xml_shape(seq.next(), f"KPI卡-{idx}", (cx, y_cur, cw, ch), prst="roundRect", radius_in=0.18, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line(BW["border_soft"], 1.1), effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5)))
             if k.get("badge"):
                 b_bg, b_fg, b_ln = SEMANTIC_BADGES.get(k.get("tone", "blue"), SEMANTIC_BADGES["blue"])
                 bw = max(0.85, min(cw - 0.44, len(k["badge"]) * 0.14 + 0.38))
-                shapes.append(
-                    xml_pill_badge(
-                        seq.next(),
-                        f"KPI标签-{idx}",
-                        k["badge"],
-                        (cx + 0.22, y_cur + 0.20, bw, 0.28),
-                        b_bg,
-                        b_fg,
-                        b_ln,
-                        font_name=font,
-                        font_size_pt=10.0,
-                    )
-                )
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    f"KPI数值-{idx}",
-                    k.get("value", ""),
-                    (cx + 0.22, y_cur + 0.56, cw - 0.44, 0.62),
-                    font_name=font,
-                    font_size_pt=30.0,
-                    color_hex=BW["link"],
-                    bold=True,
-                    anchor="ctr",
-                )
-            )
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    f"KPI指标名-{idx}",
-                    k.get("label", ""),
-                    (cx + 0.22, y_cur + 1.22, cw - 0.44, 0.30),
-                    font_name=font,
-                    font_size_pt=13.0,
-                    color_hex=BW["ink"],
-                    bold=True,
-                    anchor="t",
-                )
-            )
+                shapes.append(xml_pill_badge(seq.next(), f"KPI标签-{idx}", k["badge"], (cx + 0.22, y_cur + 0.20, bw, 0.28), b_bg, b_fg, b_ln, font_name=font, font_size_pt=10.0))
+            shapes.append(xml_textbox(seq.next(), f"KPI数值-{idx}", k.get("value", ""), (cx + 0.22, y_cur + 0.56, cw - 0.44, 0.62), font_name=font, font_size_pt=val_pt, color_hex=BW["link"], bold=True, anchor="ctr"))
+            shapes.append(xml_textbox(seq.next(), f"KPI指标名-{idx}", k.get("label", ""), (cx + 0.22, y_cur + 1.24, cw - 0.44, 0.30), font_name=font, font_size_pt=13.0, color_hex=BW["ink"], bold=True, anchor="t"))
             if k.get("note"):
-                shapes.append(
-                    xml_textbox(
-                        seq.next(),
-                        f"KPI说明-{idx}",
-                        k["note"],
-                        (cx + 0.22, y_cur + 1.54, cw - 0.44, 0.34),
-                        font_name=font,
-                        font_size_pt=10.5,
-                        color_hex=BW["muted"],
-                        anchor="t",
-                    )
-                )
-        y_cur += ch + 0.26
+                shapes.append(xml_textbox(seq.next(), f"KPI说明-{idx}", k["note"], (cx + 0.22, y_cur + 1.56, cw - 0.44, 0.34), font_name=font, font_size_pt=10.5, color_hex=BW["muted"], anchor="t"))
+        y_cur += ch + 0.24
 
     if points:
         m = len(points)
@@ -685,59 +425,23 @@ def build_kpi_cards(slide: Dict[str, Any], style: str, font: str, slide_no: int,
         ph = max(1.85, 6.58 - y_cur)
         for idx, pt in enumerate(points, start=1):
             px = 0.75 + (idx - 1) * (pw + gap)
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    f"要点卡-{idx}",
-                    (px, y_cur, pw, ph),
-                    prst="roundRect",
-                    radius_in=0.18,
-                    fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0),
-                    line_xml=xml_line(BW["border_soft"], 1.05),
-                    effect_xml=xml_blue_shadow("1D6EF5", 8, 12, 3.0),
-                )
-            )
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    f"要点标题-{idx}",
-                    pt.get("title", ""),
-                    (px + 0.24, y_cur + 0.22, pw - 0.48, 0.38),
-                    font_name=font,
-                    font_size_pt=15.0,
-                    color_hex=BW["ink"],
-                    bold=True,
-                    anchor="t",
-                )
-            )
+            shapes.append(xml_shape(seq.next(), f"要点卡-{idx}", (px, y_cur, pw, ph), prst="roundRect", radius_in=0.18, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line(BW["border_soft"], 1.05), effect_xml=xml_blue_shadow("1D6EF5", 8, 12, 3.0)))
+            shapes.append(xml_textbox(seq.next(), f"要点标题-{idx}", pt.get("title", ""), (px + 0.24, y_cur + 0.22, pw - 0.48, 0.38), font_name=font, font_size_pt=15.0, color_hex=BW["ink"], bold=True, anchor="t"))
             body = pt.get("body", "")
             if isinstance(body, list):
                 body = "\n".join(f"• {line}" for line in body)
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    f"要点正文-{idx}",
-                    body,
-                    (px + 0.24, y_cur + 0.66, pw - 0.48, ph - 0.86),
-                    font_name=font,
-                    font_size_pt=12.5,
-                    color_hex=BW["muted"],
-                    line_spacing_pct=138000,
-                    anchor="t",
-                )
-            )
+            shapes.append(xml_textbox(seq.next(), f"要点正文-{idx}", body, (px + 0.24, y_cur + 0.66, pw - 0.48, ph - 0.86), font_name=font, font_size_pt=12.5, color_hex=BW["muted"], line_spacing_pct=138000, anchor="t"))
 
     add_footer_note(shapes, seq, slide, font)
     return LIGHT_PAGE_BG, shapes
 
 
 def build_compare_columns(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
-    """Peer columns with 5-stop continuous sky-to-ice-blue vertical gradients (no hard dark crowns)."""
     seq = ShapeSeq()
     shapes: List[str] = []
     top = add_standard_header(shapes, seq, slide, font, slide_no, total)
 
-    cols = slide.get("columns", [])[:3]
+    cols = slide.get("columns", [])
     n = max(1, len(cols))
     gap = 0.26
     col_w = (11.83 - gap * (n - 1)) / n
@@ -747,136 +451,60 @@ def build_compare_columns(slide: Dict[str, Any], style: str, font: str, slide_no
     for idx, col in enumerate(cols):
         cx = 0.75 + idx * (col_w + gap)
         grad = COLUMN_GRADIENTS[idx % len(COLUMN_GRADIENTS)]
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                f"重点列-{idx+1}",
-                (cx, y0, col_w, col_h),
-                prst="roundRect",
-                radius_in=0.22,
-                fill_xml=xml_gradient_fill(grad, 90.0),
-                line_xml=xml_line("A7C8FA", 1.25),
-                effect_xml=xml_blue_shadow("1D6EF5", 10, 16, 4.0),
-            )
-        )
-        # Subtle white specular highlight at top-right of column
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                f"重点列高光-{idx+1}",
-                (cx + col_w - 1.55, y0 + 0.08, 1.45, 0.75),
-                prst="ellipse",
-                radius_in=None,
-                fill_xml=xml_solid_fill("FFFFFF", 20),
-            )
-        )
-        # Floating white status pill on top-right
-        if col.get("badge"):
-            bw = max(1.05, min(2.05, len(col["badge"]) * 0.14 + 0.42))
-            shapes.append(
-                xml_pill_badge(
-                    seq.next(),
-                    f"重点列胶囊-{idx+1}",
-                    col["badge"],
-                    (cx + col_w - bw - 0.24, y0 + 0.24, bw, 0.30),
-                    "FFFFFF",
-                    BW["link"],
-                    "B8D4FA",
-                    font_name=font,
-                    font_size_pt=10.5,
-                )
-            )
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                f"重点列标题-{idx+1}",
-                col.get("title", ""),
-                (cx + 0.26, y0 + 0.22, col_w - 1.85, 0.40),
-                font_name=font,
-                font_size_pt=18.5,
-                color_hex=BW["ink"],
-                bold=True,
-                anchor="ctr",
-            )
-        )
-        if col.get("condition"):
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    f"重点列条件-{idx+1}",
-                    col["condition"],
-                    (cx + 0.26, y0 + 0.66, col_w - 0.52, 0.42),
-                    font_name=font,
-                    font_size_pt=12.0,
-                    color_hex=BW["sky_sub"],
-                    bold=False,
-                    anchor="t",
-                )
-            )
+        shapes.append(xml_shape(seq.next(), f"重点列-{idx+1}", (cx, y0, col_w, col_h), prst="roundRect", radius_in=0.22, fill_xml=xml_gradient_fill(grad, 90.0), line_xml=xml_line("A7C8FA", 1.25), effect_xml=xml_blue_shadow("1D6EF5", 10, 16, 4.0)))
+        shapes.append(xml_shape(seq.next(), f"重点列高光-{idx+1}", (cx + col_w - 1.55, y0 + 0.08, 1.45, 0.75), prst="ellipse", radius_in=None, fill_xml=xml_solid_fill("FFFFFF", 20)))
 
-        cards = col.get("cards", [])[:4]
+        # Compute badge width FIRST so column title never overlaps badge
+        badge_reserve = 0.0
+        if col.get("badge"):
+            bw = max(1.00, min(col_w * 0.42, len(col["badge"]) * 0.14 + 0.42))
+            badge_reserve = bw + 0.16
+            shapes.append(
+                xml_pill_badge(seq.next(), f"重点列胶囊-{idx+1}", col["badge"], (cx + col_w - bw - 0.24, y0 + 0.24, bw, 0.30), "FFFFFF", BW["link"], "B8D4FA", font_name=font, font_size_pt=10.5)
+            )
+        title_w = max(1.20, col_w - 0.50 - badge_reserve)
+        title_pt = 16.5 if n == 3 else 18.5
+        shapes.append(xml_textbox(seq.next(), f"重点列标题-{idx+1}", col.get("title", ""), (cx + 0.26, y0 + 0.22, title_w, 0.40), font_name=font, font_size_pt=title_pt, color_hex=BW["ink"], bold=True, anchor="ctr"))
+
+        card_top = y0 + 0.78
+        if col.get("condition"):
+            shapes.append(xml_textbox(seq.next(), f"重点列条件-{idx+1}", col["condition"], (cx + 0.26, y0 + 0.66, col_w - 0.52, 0.42), font_name=font, font_size_pt=11.5, color_hex=BW["sky_sub"], anchor="t"))
+            card_top = y0 + 1.16
+
+        cards = col.get("cards", [])
         if cards:
-            card_top = y0 + 1.18
-            c_gap = 0.16
-            avail_h = (y0 + col_h - 0.24) - card_top
+            c_gap = 0.14
+            avail_h = (y0 + col_h - 0.22) - card_top
             c_h = (avail_h - c_gap * (len(cards) - 1)) / len(cards)
+            if c_h < 0.74:
+                raise ValueError(
+                    f"Slide {slide_no} (compare-columns): column {idx+1} has {len(cards)} cards leaving only "
+                    f"{c_h:.2f}\" per card (<0.74\"). Reduce cards to <=3 or omit slide lead."
+                )
+            title_off = 0.10 if c_h < 0.90 else 0.14
+            body_off = 0.38 if c_h < 0.90 else 0.45
+            body_h = max(0.28, c_h - body_off - 0.08)
             for c_idx, card in enumerate(cards, start=1):
                 cy = card_top + (c_idx - 1) * (c_h + c_gap)
-                shapes.append(
-                    xml_shape(
-                        seq.next(),
-                        f"列{idx+1}子卡-{c_idx}",
-                        (cx + 0.22, cy, col_w - 0.44, c_h),
-                        prst="roundRect",
-                        radius_in=0.14,
-                        fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0),
-                        line_xml=xml_line(BW["border_soft"], 1.05),
-                        effect_xml=xml_blue_shadow("1D6EF5", 8, 10, 2.5),
-                    )
-                )
-                shapes.append(
-                    xml_textbox(
-                        seq.next(),
-                        f"列{idx+1}子卡标题-{c_idx}",
-                        card.get("title", ""),
-                        (cx + 0.40, cy + 0.14, col_w - 0.80, 0.30),
-                        font_name=font,
-                        font_size_pt=13.5,
-                        color_hex=BW["link"],
-                        bold=True,
-                        anchor="t",
-                    )
-                )
-                shapes.append(
-                    xml_textbox(
-                        seq.next(),
-                        f"列{idx+1}子卡正文-{c_idx}",
-                        card.get("body", ""),
-                        (cx + 0.40, cy + 0.46, col_w - 0.80, max(0.32, c_h - 0.58)),
-                        font_name=font,
-                        font_size_pt=11.5,
-                        color_hex=BW["ink"],
-                        line_spacing_pct=130000,
-                        anchor="t",
-                    )
-                )
+                shapes.append(xml_shape(seq.next(), f"列{idx+1}子卡-{c_idx}", (cx + 0.22, cy, col_w - 0.44, c_h), prst="roundRect", radius_in=0.14, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line(BW["border_soft"], 1.05), effect_xml=xml_blue_shadow("1D6EF5", 8, 10, 2.5)))
+                shapes.append(xml_textbox(seq.next(), f"列{idx+1}子卡标题-{c_idx}", card.get("title", ""), (cx + 0.38, cy + title_off, col_w - 0.76, 0.28), font_name=font, font_size_pt=13.0, color_hex=BW["link"], bold=True, anchor="t"))
+                shapes.append(xml_textbox(seq.next(), f"列{idx+1}子卡正文-{c_idx}", card.get("body", ""), (cx + 0.38, cy + body_off, col_w - 0.76, body_h), font_name=font, font_size_pt=11.0, color_hex=BW["ink"], line_spacing_pct=126000, anchor="t"))
 
     add_footer_note(shapes, seq, slide, font)
     return LIGHT_PAGE_BG, shapes
 
 
 def build_role_matrix(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
-    """Multi-role responsibility matrix with 3-tier role palette + top-right legend + dashed row guides."""
     seq = ShapeSeq()
     shapes: List[str] = []
     top = add_standard_header(shapes, seq, slide, font, slide_no, total)
+    fn_esc = esc_attr(font)
 
     legend = slide.get("legend", [
         {"role": "core", "label": "总部 / 核心平台"},
         {"role": "partner", "label": "分支 / 协同方"},
         {"role": "support", "label": "基层 / 兜底方"},
     ])
-    # Role legend bar
     lx = 0.75
     ly = top + 0.02
     for lg in legend:
@@ -896,156 +524,58 @@ def build_role_matrix(slide: Dict[str, Any], style: str, font: str, slide_no: in
                     f'<p:txBody><a:bodyPr wrap="square" lIns="36000" tIns="12000" rIns="36000" bIns="12000" anchor="ctr"><a:noAutofit/></a:bodyPr>'
                     f'<a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="zh-CN" altLang="en-US" sz="1000" b="1" dirty="0">'
                     f'<a:solidFill><a:srgbClr val="{r_style["title"]}"/></a:solidFill>'
-                    f'<a:latin typeface="{font}"/><a:ea typeface="{font}"/><a:cs typeface="{font}"/>'
-                    f'</a:rPr><a:t>{lbl}</a:t></a:r></a:p></p:txBody>'
+                    f'<a:latin typeface="{fn_esc}"/><a:ea typeface="{fn_esc}"/><a:cs typeface="{fn_esc}"/>'
+                    f'</a:rPr><a:t>{esc_text(lbl)}</a:t></a:r></a:p></p:txBody>'
                 ),
             )
         )
         lx += bw + 0.16
 
     col_headers = slide.get("columns", ["模式 A", "模式 B"])
-    rows = slide.get("rows", [])[:4]
+    rows = slide.get("rows", [])
     n_cols = max(1, len(col_headers))
     dim_w = 1.75
     gap = 0.22
     cell_w = (11.83 - dim_w - gap * n_cols) / n_cols
-    hdr_y = ly + 0.44
+    hdr_y = ly + 0.42
 
-    # Column headers
     for c_idx, ch_title in enumerate(col_headers):
         cx = 0.75 + dim_w + gap + c_idx * (cell_w + gap)
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                f"矩阵列头-{c_idx+1}",
-                (cx, hdr_y, cell_w, 0.42),
-                prst="roundRect",
-                radius_in=0.12,
-                fill_xml=xml_gradient_fill([(0, "E1EEFF", None), (100, "EEF5FF", None)], 135.0),
-                line_xml=xml_line(BW["border_accent"], 1.0),
-            )
-        )
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                f"矩阵列头字-{c_idx+1}",
-                ch_title,
-                (cx + 0.12, hdr_y + 0.04, cell_w - 0.24, 0.34),
-                font_name=font,
-                font_size_pt=13.5,
-                color_hex=BW["ink"],
-                bold=True,
-                align="ctr",
-                anchor="ctr",
-            )
-        )
+        shapes.append(xml_shape(seq.next(), f"矩阵列头-{c_idx+1}", (cx, hdr_y, cell_w, 0.40), prst="roundRect", radius_in=0.12, fill_xml=xml_gradient_fill([(0, "E1EEFF", None), (100, "EEF5FF", None)], 135.0), line_xml=xml_line(BW["border_accent"], 1.0)))
+        shapes.append(xml_textbox(seq.next(), f"矩阵列头字-{c_idx+1}", ch_title, (cx + 0.12, hdr_y + 0.04, cell_w - 0.24, 0.32), font_name=font, font_size_pt=13.5, color_hex=BW["ink"], bold=True, align="ctr", anchor="ctr"))
 
-    row_top = hdr_y + 0.54
+    row_top = hdr_y + 0.50
     n_rows = max(1, len(rows))
-    r_gap = 0.16
-    row_h = (6.56 - row_top - r_gap * (n_rows - 1)) / n_rows
+    r_gap = 0.14
+    row_h = (6.58 - row_top - r_gap * (n_rows - 1)) / n_rows
+    if row_h < 0.76:
+        raise ValueError(
+            f"Slide {slide_no} (role-matrix): {n_rows} rows leave only {row_h:.2f}\" per row (<0.76\"). "
+            "Reduce rows to <=3 or omit slide lead."
+        )
 
     for r_idx, row in enumerate(rows):
         ry = row_top + r_idx * (row_h + r_gap)
-        # Subtle horizontal dashed guide across gaps behind cells
         if r_idx > 0:
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    f"行虚线-{r_idx}",
-                    (0.75, ry - r_gap / 2.0, 11.83, 0.012),
-                    prst="rect",
-                    radius_in=None,
-                    fill_xml="<a:noFill/>",
-                    line_xml=xml_line(BW["dash_line"], 0.85, dash="sysDash"),
-                )
-            )
-        # Dimension label cell
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                f"维度-{r_idx+1}",
-                (0.75, ry, dim_w, row_h),
-                prst="roundRect",
-                radius_in=0.14,
-                fill_xml=xml_solid_fill("E8F1FF"),
-                line_xml=xml_line("C6DCFA", 0.95),
-            )
-        )
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                f"维度标题-{r_idx+1}",
-                row.get("dimension", ""),
-                (0.87, ry + 0.08, dim_w - 0.24, row_h - 0.16),
-                font_name=font,
-                font_size_pt=13.0,
-                color_hex=BW["ink"],
-                bold=True,
-                align="ctr",
-                anchor="ctr",
-            )
-        )
+            shapes.append(xml_shape(seq.next(), f"行虚线-{r_idx}", (0.75, ry - r_gap / 2.0, 11.83, 0.012), prst="rect", radius_in=None, fill_xml="<a:noFill/>", line_xml=xml_line(BW["dash_line"], 0.85, dash="sysDash")))
+        shapes.append(xml_shape(seq.next(), f"维度-{r_idx+1}", (0.75, ry, dim_w, row_h), prst="roundRect", radius_in=0.14, fill_xml=xml_solid_fill("E8F1FF"), line_xml=xml_line("C6DCFA", 0.95)))
+        shapes.append(xml_textbox(seq.next(), f"维度标题-{r_idx+1}", row.get("dimension", ""), (0.87, ry + 0.08, dim_w - 0.24, row_h - 0.16), font_name=font, font_size_pt=13.0, color_hex=BW["ink"], bold=True, align="ctr", anchor="ctr"))
 
         cells = row.get("cells", [])
         for c_idx in range(n_cols):
             cell = cells[c_idx] if c_idx < len(cells) else {}
             r_style = ROLE_STYLES.get(cell.get("role", "core"), ROLE_STYLES["core"])
             cx = 0.75 + dim_w + gap + c_idx * (cell_w + gap)
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    f"单元-{r_idx+1}-{c_idx+1}",
-                    (cx, ry, cell_w, row_h),
-                    prst="roundRect",
-                    radius_in=0.14,
-                    fill_xml=xml_gradient_fill(r_style["stops"], 160.0),
-                    line_xml=xml_line(r_style["border"], 1.05),
-                    effect_xml=xml_blue_shadow("1D6EF5", 7, 10, 2.5),
-                )
-            )
+            shapes.append(xml_shape(seq.next(), f"单元-{r_idx+1}-{c_idx+1}", (cx, ry, cell_w, row_h), prst="roundRect", radius_in=0.14, fill_xml=xml_gradient_fill(r_style["stops"], 160.0), line_xml=xml_line(r_style["border"], 1.05), effect_xml=xml_blue_shadow("1D6EF5", 7, 10, 2.5)))
             c_title = cell.get("title", "")
             c_body = cell.get("body", "")
             if c_title:
-                shapes.append(
-                    xml_textbox(
-                        seq.next(),
-                        f"单元标-{r_idx+1}-{c_idx+1}",
-                        c_title,
-                        (cx + 0.18, ry + 0.12, cell_w - 0.36, 0.30),
-                        font_name=font,
-                        font_size_pt=12.5,
-                        color_hex=r_style["title"],
-                        bold=True,
-                        anchor="t",
-                    )
-                )
-                shapes.append(
-                    xml_textbox(
-                        seq.next(),
-                        f"单元文-{r_idx+1}-{c_idx+1}",
-                        c_body,
-                        (cx + 0.18, ry + 0.44, cell_w - 0.36, max(0.32, row_h - 0.54)),
-                        font_name=font,
-                        font_size_pt=11.0,
-                        color_hex=r_style["body"],
-                        line_spacing_pct=128000,
-                        anchor="t",
-                    )
-                )
+                t_off = 0.08 if row_h < 0.92 else 0.12
+                b_off = 0.36 if row_h < 0.92 else 0.42
+                shapes.append(xml_textbox(seq.next(), f"单元标-{r_idx+1}-{c_idx+1}", c_title, (cx + 0.18, ry + t_off, cell_w - 0.36, 0.26), font_name=font, font_size_pt=12.0, color_hex=r_style["title"], bold=True, anchor="t"))
+                shapes.append(xml_textbox(seq.next(), f"单元文-{r_idx+1}-{c_idx+1}", c_body, (cx + 0.18, ry + b_off, cell_w - 0.36, max(0.30, row_h - b_off - 0.06)), font_name=font, font_size_pt=10.5, color_hex=r_style["body"], line_spacing_pct=122000, anchor="t"))
             else:
-                shapes.append(
-                    xml_textbox(
-                        seq.next(),
-                        f"单元文-{r_idx+1}-{c_idx+1}",
-                        c_body,
-                        (cx + 0.18, ry + 0.14, cell_w - 0.36, row_h - 0.28),
-                        font_name=font,
-                        font_size_pt=12.0,
-                        color_hex=r_style["body"],
-                        anchor="ctr",
-                    )
-                )
+                shapes.append(xml_textbox(seq.next(), f"单元文-{r_idx+1}-{c_idx+1}", c_body, (cx + 0.18, ry + 0.12, cell_w - 0.36, row_h - 0.24), font_name=font, font_size_pt=11.5, color_hex=r_style["body"], anchor="ctr"))
 
     add_footer_note(shapes, seq, slide, font)
     return LIGHT_PAGE_BG, shapes
@@ -1055,31 +585,24 @@ def build_timeline(slide: Dict[str, Any], style: str, font: str, slide_no: int, 
     seq = ShapeSeq()
     shapes: List[str] = []
     top = add_standard_header(shapes, seq, slide, font, slide_no, total)
+    fn_esc = esc_attr(font)
 
-    steps = slide.get("steps", [])[:5]
+    steps = slide.get("steps", [])
     n = max(1, len(steps))
-    gap = 0.22
+    gap = 0.20 if n >= 4 else 0.24
     cw = (11.83 - gap * (n - 1)) / n
-    rail_y = top + 0.48
+    rail_y = top + 0.44
 
-    # Connecting horizontal rail behind nodes
     if n > 1:
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                "流程连线",
-                (0.75 + cw / 2.0, rail_y + 0.24, 11.83 - cw, 0.03),
-                prst="rect",
-                radius_in=None,
-                fill_xml=xml_solid_fill("B8D4FA"),
-            )
-        )
+        shapes.append(xml_shape(seq.next(), "流程连线", (0.75 + cw / 2.0, rail_y + 0.26, 11.83 - cw, 0.03), prst="rect", radius_in=None, fill_xml=xml_solid_fill("B8D4FA")))
 
     card_y = rail_y + 0.78
     card_h = 6.54 - card_y
+    title_pt = 13.5 if n >= 5 else 15.0
+    body_pt = 11.0 if n >= 5 else 12.0
+
     for idx, st in enumerate(steps, start=1):
         cx = 0.75 + (idx - 1) * (cw + gap)
-        # Circular node medallion with white rim & blue glow
         node_x = cx + cw / 2.0 - 0.28
         shapes.append(
             xml_shape(
@@ -1095,68 +618,20 @@ def build_timeline(slide: Dict[str, Any], style: str, font: str, slide_no: int, 
                     f'<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"><a:noAutofit/></a:bodyPr><a:lstStyle/>'
                     f'<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="zh-CN" altLang="en-US" sz="1300" b="1" dirty="0">'
                     f'<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>'
-                    f'<a:latin typeface="{font}"/><a:ea typeface="{font}"/><a:cs typeface="{font}"/>'
+                    f'<a:latin typeface="{fn_esc}"/><a:ea typeface="{fn_esc}"/><a:cs typeface="{fn_esc}"/>'
                     f'</a:rPr><a:t>{idx:02d}</a:t></a:r></a:p></p:txBody>'
                 ),
             )
         )
-        # Detail satin card
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                f"阶段卡-{idx}",
-                (cx, card_y, cw, card_h),
-                prst="roundRect",
-                radius_in=0.18,
-                fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0),
-                line_xml=xml_line(BW["border_soft"], 1.1),
-                effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5),
-            )
-        )
+        shapes.append(xml_shape(seq.next(), f"阶段卡-{idx}", (cx, card_y, cw, card_h), prst="roundRect", radius_in=0.18, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line(BW["border_soft"], 1.1), effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5)))
         if st.get("phase"):
-            bw = max(0.95, min(cw - 0.36, len(st["phase"]) * 0.14 + 0.36))
-            shapes.append(
-                xml_pill_badge(
-                    seq.next(),
-                    f"阶段标-{idx}",
-                    st["phase"],
-                    (cx + 0.20, card_y + 0.22, bw, 0.28),
-                    BW["tint"],
-                    BW["link"],
-                    "B8D4FA",
-                    font_name=font,
-                    font_size_pt=10.0,
-                )
-            )
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                f"阶段标题-{idx}",
-                st.get("title", ""),
-                (cx + 0.20, card_y + 0.62, cw - 0.40, 0.56),
-                font_name=font,
-                font_size_pt=15.0,
-                color_hex=BW["ink"],
-                bold=True,
-                anchor="t",
-            )
-        )
+            bw = max(0.90, min(cw - 0.36, len(st["phase"]) * 0.13 + 0.34))
+            shapes.append(xml_pill_badge(seq.next(), f"阶段标-{idx}", st["phase"], (cx + 0.18, card_y + 0.22, bw, 0.28), BW["tint"], BW["link"], "B8D4FA", font_name=font, font_size_pt=9.5))
+        shapes.append(xml_textbox(seq.next(), f"阶段标题-{idx}", st.get("title", ""), (cx + 0.18, card_y + 0.62, cw - 0.36, 0.56), font_name=font, font_size_pt=title_pt, color_hex=BW["ink"], bold=True, anchor="t"))
         body = st.get("body", "")
         if isinstance(body, list):
             body = "\n".join(f"• {x}" for x in body)
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                f"阶段正文-{idx}",
-                body,
-                (cx + 0.20, card_y + 1.24, cw - 0.40, card_h - 1.46),
-                font_name=font,
-                font_size_pt=12.0,
-                color_hex=BW["muted"],
-                line_spacing_pct=138000,
-                anchor="t",
-            )
-        )
+        shapes.append(xml_textbox(seq.next(), f"阶段正文-{idx}", body, (cx + 0.18, card_y + 1.24, cw - 0.36, card_h - 1.46), font_name=font, font_size_pt=body_pt, color_hex=BW["muted"], line_spacing_pct=136000, anchor="t"))
 
     add_footer_note(shapes, seq, slide, font)
     return LIGHT_PAGE_BG, shapes
@@ -1167,205 +642,41 @@ def build_summary(slide: Dict[str, Any], style: str, font: str) -> Tuple[str, Li
     shapes: List[str] = []
     title = slide.get("title", "核心结论与下一步行动")
     lead = slide.get("lead", "")
-    actions = slide.get("actions", [])[:3]
+    actions = slide.get("actions", [])
 
     if style == "deep":
         bg = DEEP_CLOSE_BG
-        # Dark scrim header box protecting white conclusion
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                "收尾保护层",
-                (0.75, 0.72, 11.83, 2.05),
-                prst="roundRect",
-                radius_in=0.22,
-                fill_xml=xml_solid_fill("0F2A52", 58),
-                line_xml=xml_line("FFFFFF", 0.9, alpha_pct=25),
-            )
-        )
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                "收尾主标题",
-                title,
-                (1.10, 0.96, 11.1, 0.62),
-                font_name=font,
-                font_size_pt=28.0,
-                color_hex="FFFFFF",
-                bold=True,
-                anchor="ctr",
-            )
-        )
+        shapes.append(xml_shape(seq.next(), "收尾保护层", (0.75, 0.72, 11.83, 2.05), prst="roundRect", radius_in=0.22, fill_xml=xml_solid_fill("0F2A52", 58), line_xml=xml_line("FFFFFF", 0.9, alpha_pct=25)))
+        shapes.append(xml_textbox(seq.next(), "收尾主标题", title, (1.10, 0.96, 11.1, 0.62), font_name=font, font_size_pt=28.0, color_hex="FFFFFF", bold=True, anchor="ctr"))
         if lead:
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    "收尾导语",
-                    lead,
-                    (1.10, 1.70, 11.1, 0.85),
-                    font_name=font,
-                    font_size_pt=14.5,
-                    color_hex="E8F1FF",
-                    anchor="t",
-                )
-            )
-        card_y = 3.12
-        card_h = 3.38
+            shapes.append(xml_textbox(seq.next(), "收尾导语", lead, (1.10, 1.70, 11.1, 0.85), font_name=font, font_size_pt=14.5, color_hex="E8F1FF", anchor="t"))
+        card_y, card_h = 3.12, 3.38
         n = max(1, len(actions))
         gap = 0.24
         cw = (11.83 - gap * (n - 1)) / n
         for idx, act in enumerate(actions, start=1):
             cx = 0.75 + (idx - 1) * (cw + gap)
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    f"行动卡-{idx}",
-                    (cx, card_y, cw, card_h),
-                    prst="roundRect",
-                    radius_in=0.20,
-                    fill_xml=xml_solid_fill("FFFFFF"),
-                    line_xml=xml_line("DBE7F7", 1.0),
-                    effect_xml=xml_blue_shadow("0B3EA8", 22, 18, 5.0),
-                )
-            )
-            shapes.append(
-                xml_pill_badge(
-                    seq.next(),
-                    f"行动号-{idx}",
-                    act.get("tag", f"行动 0{idx}"),
-                    (cx + 0.24, card_y + 0.26, 1.35, 0.30),
-                    BW["tint"],
-                    BW["link"],
-                    "B8D4FA",
-                    font_name=font,
-                    font_size_pt=10.5,
-                )
-            )
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    f"行动标题-{idx}",
-                    act.get("title", ""),
-                    (cx + 0.24, card_y + 0.74, cw - 0.48, 0.62),
-                    font_name=font,
-                    font_size_pt=16.5,
-                    color_hex=BW["ink"],
-                    bold=True,
-                    anchor="t",
-                )
-            )
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    f"行动说明-{idx}",
-                    act.get("body", ""),
-                    (cx + 0.24, card_y + 1.46, cw - 0.48, 1.65),
-                    font_name=font,
-                    font_size_pt=13.0,
-                    color_hex=BW["muted"],
-                    line_spacing_pct=138000,
-                    anchor="t",
-                )
-            )
+            shapes.append(xml_shape(seq.next(), f"行动卡-{idx}", (cx, card_y, cw, card_h), prst="roundRect", radius_in=0.20, fill_xml=xml_solid_fill("FFFFFF"), line_xml=xml_line("DBE7F7", 1.0), effect_xml=xml_blue_shadow("0B3EA8", 22, 18, 5.0)))
+            shapes.append(xml_pill_badge(seq.next(), f"行动号-{idx}", act.get("tag", f"行动 0{idx}"), (cx + 0.24, card_y + 0.26, 1.35, 0.30), BW["tint"], BW["link"], "B8D4FA", font_name=font, font_size_pt=10.5))
+            shapes.append(xml_textbox(seq.next(), f"行动标题-{idx}", act.get("title", ""), (cx + 0.24, card_y + 0.74, cw - 0.48, 0.62), font_name=font, font_size_pt=16.5, color_hex=BW["ink"], bold=True, anchor="t"))
+            shapes.append(xml_textbox(seq.next(), f"行动说明-{idx}", act.get("body", ""), (cx + 0.24, card_y + 1.46, cw - 0.48, 1.65), font_name=font, font_size_pt=13.0, color_hex=BW["muted"], line_spacing_pct=138000, anchor="t"))
         add_footer_note(shapes, seq, slide, font, dark=True)
     else:
         bg = LIGHT_CLOSE_BG
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                "浅蓝收尾结论框",
-                (0.75, 0.72, 11.83, 1.98),
-                prst="roundRect",
-                radius_in=0.22,
-                fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0),
-                line_xml=xml_line("BBD6FB", 1.15),
-                effect_xml=xml_blue_shadow("1D6EF5", 9, 16, 4.0),
-            )
-        )
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                "收尾主标题",
-                title,
-                (1.10, 0.96, 11.1, 0.58),
-                font_name=font,
-                font_size_pt=26.0,
-                color_hex=BW["ink"],
-                bold=True,
-                anchor="ctr",
-            )
-        )
+        shapes.append(xml_shape(seq.next(), "浅蓝收尾结论框", (0.75, 0.72, 11.83, 1.98), prst="roundRect", radius_in=0.22, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line("BBD6FB", 1.15), effect_xml=xml_blue_shadow("1D6EF5", 9, 16, 4.0)))
+        shapes.append(xml_textbox(seq.next(), "收尾主标题", title, (1.10, 0.96, 11.1, 0.58), font_name=font, font_size_pt=26.0, color_hex=BW["ink"], bold=True, anchor="ctr"))
         if lead:
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    "收尾导语",
-                    lead,
-                    (1.10, 1.64, 11.1, 0.84),
-                    font_name=font,
-                    font_size_pt=14.5,
-                    color_hex=BW["muted"],
-                    anchor="t",
-                )
-            )
-        card_y = 3.04
-        card_h = 3.44
+            shapes.append(xml_textbox(seq.next(), "收尾导语", lead, (1.10, 1.64, 11.1, 0.84), font_name=font, font_size_pt=14.5, color_hex=BW["muted"], anchor="t"))
+        card_y, card_h = 3.04, 3.44
         n = max(1, len(actions))
         gap = 0.24
         cw = (11.83 - gap * (n - 1)) / n
         for idx, act in enumerate(actions, start=1):
             cx = 0.75 + (idx - 1) * (cw + gap)
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    f"行动卡-{idx}",
-                    (cx, card_y, cw, card_h),
-                    prst="roundRect",
-                    radius_in=0.20,
-                    fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0),
-                    line_xml=xml_line(BW["border_soft"], 1.1),
-                    effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5),
-                )
-            )
-            shapes.append(
-                xml_pill_badge(
-                    seq.next(),
-                    f"行动号-{idx}",
-                    act.get("tag", f"下一步 0{idx}"),
-                    (cx + 0.24, card_y + 0.26, 1.45, 0.30),
-                    BW["tint"],
-                    BW["link"],
-                    "B8D4FA",
-                    font_name=font,
-                    font_size_pt=10.5,
-                )
-            )
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    f"行动标题-{idx}",
-                    act.get("title", ""),
-                    (cx + 0.24, card_y + 0.74, cw - 0.48, 0.62),
-                    font_name=font,
-                    font_size_pt=16.5,
-                    color_hex=BW["ink"],
-                    bold=True,
-                    anchor="t",
-                )
-            )
-            shapes.append(
-                xml_textbox(
-                    seq.next(),
-                    f"行动说明-{idx}",
-                    act.get("body", ""),
-                    (cx + 0.24, card_y + 1.46, cw - 0.48, 1.68),
-                    font_name=font,
-                    font_size_pt=13.0,
-                    color_hex=BW["muted"],
-                    line_spacing_pct=138000,
-                    anchor="t",
-                )
-            )
+            shapes.append(xml_shape(seq.next(), f"行动卡-{idx}", (cx, card_y, cw, card_h), prst="roundRect", radius_in=0.20, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line(BW["border_soft"], 1.1), effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5)))
+            shapes.append(xml_pill_badge(seq.next(), f"行动号-{idx}", act.get("tag", f"下一步 0{idx}"), (cx + 0.24, card_y + 0.26, 1.45, 0.30), BW["tint"], BW["link"], "B8D4FA", font_name=font, font_size_pt=10.5))
+            shapes.append(xml_textbox(seq.next(), f"行动标题-{idx}", act.get("title", ""), (cx + 0.24, card_y + 0.74, cw - 0.48, 0.62), font_name=font, font_size_pt=16.5, color_hex=BW["ink"], bold=True, anchor="t"))
+            shapes.append(xml_textbox(seq.next(), f"行动说明-{idx}", act.get("body", ""), (cx + 0.24, card_y + 1.46, cw - 0.48, 1.68), font_name=font, font_size_pt=13.0, color_hex=BW["muted"], line_spacing_pct=138000, anchor="t"))
         add_footer_note(shapes, seq, slide, font, dark=False)
     return bg, shapes
 
@@ -1399,7 +710,9 @@ def fit_calligraphy_optical(
 def build_closing_quote(
     slide: Dict[str, Any],
     base_dir: Path,
-    font: str,
+    deck_theme: str,
+    deck_title_font: str,
+    deck_body_font: str,
     jpeg_quality: int,
     bg_size: Tuple[int, int],
     force_text_mode: bool,
@@ -1412,8 +725,10 @@ def build_closing_quote(
     ]
     next_rid = 2
 
-    theme_name = slide.get("theme", "golden-photo")
-    palette = dict(QUOTE_THEMES.get(theme_name, QUOTE_THEMES["golden-photo"]))
+    theme_name = slide.get("theme", deck_theme)
+    if theme_name not in QUOTE_THEMES:
+        raise ValueError(f"Unsupported closing-quote theme: {theme_name!r} (allowed: {sorted(QUOTE_THEMES)})")
+    palette = dict(QUOTE_THEMES[theme_name])
     for k in ("title_color", "subtitle_color", "accent_color", "scrim_color", "bg_fallback"):
         if k in slide:
             palette[k] = slide[k]
@@ -1423,6 +738,9 @@ def build_closing_quote(
     accent_color = parse_hex(palette["accent_color"])
     scrim_color = parse_hex(palette["scrim_color"])
     bg_fallback = parse_hex(palette["bg_fallback"])
+
+    slide_title_font = slide.get("title_font", slide.get("font", deck_title_font))
+    slide_body_font = slide.get("body_font", slide.get("font", deck_body_font))
 
     layout = slide.get("layout", "left-stack")
     align = slide.get("align", "ctr" if layout == "bottom-band" else "l")
@@ -1460,10 +778,13 @@ def build_closing_quote(
     scrim_alpha = int(slide.get("scrim_opacity", 74))
     measured_mean = measured_p10 = None
     if bg_img_pil is not None:
-        tx = min(title_box[0], sub_box[0])
-        ty = min(title_box[1], sub_box[1])
-        tx2 = max(title_box[0] + title_box[2], sub_box[0] + sub_box[2])
-        ty2 = max(title_box[1] + title_box[3], sub_box[1] + sub_box[3])
+        boxes_to_cover = [title_box, sub_box]
+        if inline_box is not None and slide.get("inline_text"):
+            boxes_to_cover.append(inline_box)
+        tx = min(b[0] for b in boxes_to_cover)
+        ty = min(b[1] for b in boxes_to_cover)
+        tx2 = max(b[0] + b[2] for b in boxes_to_cover)
+        ty2 = max(b[1] + b[3] for b in boxes_to_cover)
         measured_mean, measured_p10 = measure_region_contrast(bg_img_pil, hex_to_rgb(subtitle_color), (tx, ty, tx2 - tx, ty2 - ty))
         if scrim_mode == "on" or (scrim_mode == "auto" and (measured_mean < 4.8 or measured_p10 < 3.6)):
             scrim_applied = True
@@ -1483,9 +804,7 @@ def build_closing_quote(
         )
 
     if slide.get("show_accent", True):
-        shapes.append(
-            xml_shape(seq.next(), "强调线", accent, prst="rect", radius_in=None, fill_xml=xml_solid_fill(accent_color))
-        )
+        shapes.append(xml_shape(seq.next(), "强调线", accent, prst="rect", radius_in=None, fill_xml=xml_solid_fill(accent_color)))
 
     title_text = slide.get("title", "")
     inline_text = slide.get("inline_text", "")
@@ -1508,73 +827,41 @@ def build_closing_quote(
     else:
         default_pt = 64 if "\n" not in title_text and len(title_text) <= 6 else 56
         shapes.append(
-            xml_textbox(
-                seq.next(),
-                "主标题",
-                title_text,
-                title_box,
-                font_name=slide.get("title_font", font),
-                font_size_pt=float(slide.get("title_size", default_pt)),
-                color_hex=title_color,
-                bold=True,
-                align=align,
-                line_spacing_pct=116000,
-                char_spacing=120,
-                anchor="ctr",
-            )
+            xml_textbox(seq.next(), "主标题", title_text, title_box, font_name=slide_title_font, font_size_pt=float(slide.get("title_size", default_pt)), color_hex=title_color, bold=True, align=align, line_spacing_pct=116000, char_spacing=120, anchor="ctr")
         )
 
     if layout == "hybrid-inline" and inline_text and inline_box is not None:
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                "主标题续句",
-                inline_text,
-                inline_box,
-                font_name=font,
-                font_size_pt=float(slide.get("inline_size", 32)),
-                color_hex=title_color,
-                align="l",
-                anchor="ctr",
-            )
-        )
+        shapes.append(xml_textbox(seq.next(), "主标题续句", inline_text, inline_box, font_name=slide_body_font, font_size_pt=float(slide.get("inline_size", 32)), color_hex=title_color, align="l", anchor="ctr"))
 
     if subtitle_text:
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                "辅助句",
-                subtitle_text,
-                sub_box,
-                font_name=font,
-                font_size_pt=float(slide.get("subtitle_size", 22)),
-                color_hex=subtitle_color,
-                align=align,
-                line_spacing_pct=135000,
-                anchor="t",
-            )
-        )
+        shapes.append(xml_textbox(seq.next(), "辅助句", subtitle_text, sub_box, font_name=slide_body_font, font_size_pt=float(slide.get("subtitle_size", 22)), color_hex=subtitle_color, align=align, line_spacing_pct=135000, anchor="t"))
 
     meta = {
         "layout": layout,
+        "theme": theme_name,
         "mode": "calligraphy" if use_calligraphy else "editable-text",
         "scrim_applied": scrim_applied,
         "bg_contrast_mean": round(measured_mean, 2) if measured_mean is not None else None,
+        "bg_contrast_p10": round(measured_p10, 2) if measured_p10 is not None else None,
     }
     return xml_solid_fill(bg_fallback), shapes, rels, meta
 
 
-# ---------------------------------------------------------------------------
-# Deck Orchestrator
-# ---------------------------------------------------------------------------
-
-def build_deck(spec: Dict[str, Any], base_dir: Path, output_path: Path, force_text_mode: bool = False) -> Dict[str, Any]:
+def build_deck(
+    spec: Dict[str, Any],
+    base_dir: Path,
+    output_path: Path,
+    force_text_mode: bool = False,
+    default_slide_type: Optional[str] = None,
+) -> Dict[str, Any]:
     slides_spec = spec.get("slides", [])
     if not slides_spec:
         raise ValueError("Spec must contain at least one slide in 'slides'")
 
-    deck_style = spec.get("style", "light")  # "light" | "deep"
-    deck_font = spec.get("font", spec.get("body_font", DEFAULT_FONT))
+    deck_style = validate_enum(spec.get("style", "light"), VALID_STYLES, "style")
+    deck_theme = spec.get("theme", "golden-photo")
+    deck_body_font = spec.get("font", spec.get("body_font", DEFAULT_FONT))
+    deck_title_font = spec.get("title_font", deck_body_font)
     jpeg_quality = int(spec.get("jpeg_quality", 90))
     bg_size = tuple(spec.get("background_size", [1920, 1080]))
 
@@ -1594,29 +881,41 @@ def build_deck(spec: Dict[str, Any], base_dir: Path, output_path: Path, force_te
     total = len(slides_spec)
 
     for idx, s in enumerate(slides_spec, start=1):
-        stype = s.get("type", "closing-quote" if ("background" in s or "calligraphy_image" in s or "layout" in s) else "kpi-cards")
-        style = s.get("style", deck_style)
-        font = s.get("font", deck_font)
+        if "type" in s:
+            stype = s["type"]
+        elif default_slide_type is not None:
+            stype = default_slide_type
+        elif any(k in s for k in ("background", "calligraphy_image", "layout", "inline_text", "scrim")):
+            stype = "closing-quote"
+        else:
+            stype = "kpi-cards"
+
+        validate_slide_capacity(idx, stype, s)
+        req_style = validate_enum(s.get("style", deck_style), VALID_STYLES, f"slides[{idx}].style")
+        eff_style = "light" if stype in ("compare-columns", "role-matrix") else req_style
+        font = s.get("font", s.get("body_font", deck_body_font))
         rels = [("rId1", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout", "../slideLayouts/slideLayout1.xml")]
         extra_meta: Dict[str, Any] = {}
+        if req_style != eff_style:
+            extra_meta["style_note"] = f"{stype} uses light palette per DESIGN.md"
 
         if stype == "cover":
-            bg_xml, shapes = build_cover(s, style, font)
+            bg_xml, shapes = build_cover(s, eff_style, font)
         elif stype == "agenda":
-            bg_xml, shapes = build_agenda(s, style, font, idx, total)
+            bg_xml, shapes = build_agenda(s, eff_style, font, idx, total)
         elif stype == "kpi-cards":
-            bg_xml, shapes = build_kpi_cards(s, style, font, idx, total)
+            bg_xml, shapes = build_kpi_cards(s, eff_style, font, idx, total)
         elif stype == "compare-columns":
-            bg_xml, shapes = build_compare_columns(s, style, font, idx, total)
+            bg_xml, shapes = build_compare_columns(s, eff_style, font, idx, total)
         elif stype == "role-matrix":
-            bg_xml, shapes = build_role_matrix(s, style, font, idx, total)
+            bg_xml, shapes = build_role_matrix(s, eff_style, font, idx, total)
         elif stype == "timeline":
-            bg_xml, shapes = build_timeline(s, style, font, idx, total)
+            bg_xml, shapes = build_timeline(s, eff_style, font, idx, total)
         elif stype == "summary":
-            bg_xml, shapes = build_summary(s, style, font)
+            bg_xml, shapes = build_summary(s, eff_style, font)
         elif stype == "closing-quote":
             bg_xml, shapes, rels, extra_meta = build_closing_quote(
-                s, base_dir, font, jpeg_quality, bg_size, force_text_mode, add_media
+                s, base_dir, deck_theme, deck_title_font, deck_body_font, jpeg_quality, bg_size, force_text_mode, add_media
             )
         else:
             raise ValueError(f"Unsupported slide type: {stype!r}")
@@ -1627,13 +926,13 @@ def build_deck(spec: Dict[str, Any], base_dir: Path, output_path: Path, force_te
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rel_items}</Relationships>'
         )
-        details.append({"slide": idx, "type": stype, "style": style, "title": s.get("title", ""), **extra_meta})
+        details.append({"slide": idx, "type": stype, "style": eff_style, "title": s.get("title", ""), **extra_meta})
 
-    write_ooxml_package(output_path, slide_xmls, slide_rels_xmls, media_files, spec.get("deck_title", "Kitt PPT Design"), default_font=deck_font)
+    write_ooxml_package(output_path, slide_xmls, slide_rels_xmls, media_files, spec.get("deck_title", "Kitt PPT Design"), default_font=deck_body_font)
     return {"output": str(output_path), "slides": total, "file_bytes": output_path.stat().st_size, "details": details}
 
 
-def main() -> int:
+def main(default_slide_type: Optional[str] = None) -> int:
     parser = argparse.ArgumentParser(description="Build 16:9 Blue-White + Closing-Quote PPTX (stdlib + Pillow only).")
     parser.add_argument("spec", type=Path, help="Input JSON spec path")
     parser.add_argument("output", type=Path, help="Output PPTX path")
@@ -1643,9 +942,9 @@ def main() -> int:
 
     spec = json.loads(args.spec.read_text(encoding="utf-8"))
     base_dir = args.spec.parent.resolve()
-    outputs = [build_deck(spec, base_dir, args.output, force_text_mode=args.text_only)]
+    outputs = [build_deck(spec, base_dir, args.output, force_text_mode=args.text_only, default_slide_type=default_slide_type)]
     if args.emit_both is not None:
-        outputs.append(build_deck(spec, base_dir, args.emit_both, force_text_mode=True))
+        outputs.append(build_deck(spec, base_dir, args.emit_both, force_text_mode=True, default_slide_type=default_slide_type))
     print(json.dumps({"builds": outputs}, ensure_ascii=False, indent=2))
     return 0
 

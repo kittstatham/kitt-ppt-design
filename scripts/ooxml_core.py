@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Zero-dependency OOXML primitives (Python stdlib + Pillow only) for kitt-ppt-design.
+"""Zero-dependency OOXML primitives (Python stdlib + Pillow only) for kitt-ppt-design v3.0.1.
 
-Enforces strict OOXML element ordering (`a:xfrm -> a:prstGeom -> fill -> a:ln -> a:effectLst`),
-proportional rounded corners (`min(0.5, r / min(w, h))`), dual East-Asian/Latin font declarations,
-zero default theme gray shadows, and blue-tinted diffused drop shadows.
+Enforces:
+  - Strict XML text & attribute escaping (including quotes) and pre-write XML parse validation.
+  - Compliant OOXML element ordering (`a:xfrm -> a:prstGeom -> fill -> a:ln -> a:effectLst`).
+  - Standard package relationship URIs & docProps namespaces.
+  - Proportional rounded corners (`min(0.5, r / min(w, h))`), dual East-Asian/Latin font declarations,
+    zero default theme gray shadows, and blue-tinted diffused drop shadows.
 """
 
 from __future__ import annotations
 
 import io
+import xml.etree.ElementTree as ET
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,6 +29,29 @@ SLIDE_W_EMU = 12192000
 SLIDE_H_EMU = 6858000
 
 DEFAULT_FONT = "Hiragino Sans GB"
+
+VALID_ALIGNS = {"l", "r", "ctr", "just"}
+VALID_ANCHORS = {"t", "ctr", "b"}
+VALID_PRSTS = {"rect", "roundRect", "ellipse"}
+VALID_DASHES = {"solid", "sysDash", "sysDot", "dash", "dot", "dashDot"}
+
+CORE_PROPS_REL = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
+EXT_PROPS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"
+EXT_PROPS_NS = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"
+
+
+def esc_text(value: str) -> str:
+    return escape(str(value))
+
+
+def esc_attr(value: str) -> str:
+    return escape(str(value), {'"': "&quot;", "'": "&apos;"})
+
+
+def validate_enum(value: str, allowed: set[str], field_name: str) -> str:
+    if value not in allowed:
+        raise ValueError(f"Invalid {field_name}: {value!r} (allowed: {sorted(allowed)})")
+    return value
 
 
 def in_to_emu(inches: float) -> int:
@@ -123,7 +150,6 @@ def prepare_calligraphy_png(png_path: Path) -> Tuple[bytes, Tuple[int, int], Tup
 
 
 def round_rect_adj(w_in: float, h_in: float, radius_in: float) -> int:
-    """Compute proportional OOXML roundRect adj value using min(0.5, r / min(w, h))."""
     short_side = max(min(w_in, h_in), 0.01)
     ratio = min(0.5, max(0.0, radius_in / short_side))
     return int(round(ratio * 100000))
@@ -141,7 +167,6 @@ def xml_gradient_fill(
     stops: Sequence[Tuple[int, str, Optional[int]]],
     angle_deg: float = 90.0,
 ) -> str:
-    """Build `<a:gradFill>` with stops: list of (pos_pct 0..100, hex_color, optional alpha_pct)."""
     ang = int(round((angle_deg % 360) * 60000))
     gs_items = []
     for pos_pct, hex_col, alpha_pct in stops:
@@ -165,7 +190,7 @@ def xml_line(
         return '<a:ln><a:noFill/></a:ln>'
     w = pt_to_emu(width_pt)
     fill = xml_solid_fill(color_hex, alpha_pct)
-    dash_xml = f'<a:prstDash val="{dash}"/>' if dash else ''
+    dash_xml = f'<a:prstDash val="{validate_enum(dash, VALID_DASHES, "dash")}"/>' if dash else ''
     return f'<a:ln w="{w}">{fill}{dash_xml}</a:ln>'
 
 
@@ -201,6 +226,7 @@ def xml_shape(
     effect_xml: str = "<a:effectLst/>",
     tx_body_xml: Optional[str] = None,
 ) -> str:
+    validate_enum(prst, VALID_PRSTS, "prst")
     x, y, w, h = [in_to_emu(v) for v in box_in]
     if prst == "roundRect" and radius_in is not None:
         adj = round_rect_adj(box_in[2], box_in[3], radius_in)
@@ -211,7 +237,7 @@ def xml_shape(
     tx = tx_body_xml or '<p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/><a:p/></p:txBody>'
     return (
         f'<p:sp>'
-        f'<p:nvSpPr><p:cNvPr id="{shape_id}" name="{escape(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+        f'<p:nvSpPr><p:cNvPr id="{shape_id}" name="{esc_attr(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
         f'<p:spPr>'
         f'<a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>'
         f'{geom}'
@@ -240,17 +266,19 @@ def xml_textbox(
     ins_in: Tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
     spc_aft_pt: float = 2.0,
 ) -> str:
+    validate_enum(align, VALID_ALIGNS, "align")
+    validate_enum(anchor, VALID_ANCHORS, "anchor")
     x, y, w, h = [in_to_emu(v) for v in box_in]
     l_ins, t_ins, r_ins, b_ins = [in_to_emu(v) for v in ins_in]
     sz = int(round(font_size_pt * 100))
     b_val = "1" if bold else "0"
-    spc_attr = f' spc="{char_spacing}"' if char_spacing else ""
-    fn = escape(font_name)
+    spc_attr = f' spc="{int(char_spacing)}"' if char_spacing else ""
+    fn = esc_attr(font_name)
     col = parse_hex(color_hex)
     aft_val = int(round(spc_aft_pt * 100))
 
     paragraphs = []
-    lines = text.split("\n")
+    lines = str(text).split("\n")
     for idx, line in enumerate(lines):
         aft_xml = f'<a:spcAft><a:spcPts val="{aft_val}"/></a:spcAft>' if idx < len(lines) - 1 else '<a:spcAft><a:spcPts val="0"/></a:spcAft>'
         paragraphs.append(
@@ -267,14 +295,14 @@ def xml_textbox(
             f'<a:ea typeface="{fn}"/>'
             f'<a:cs typeface="{fn}"/>'
             f'</a:rPr>'
-            f'<a:t>{escape(line)}</a:t>'
+            f'<a:t>{esc_text(line)}</a:t>'
             f'</a:r>'
             f'</a:p>'
         )
 
     return (
         f'<p:sp>'
-        f'<p:nvSpPr><p:cNvPr id="{shape_id}" name="{escape(name)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+        f'<p:nvSpPr><p:cNvPr id="{shape_id}" name="{esc_attr(name)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
         f'<p:spPr>'
         f'<a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>'
         f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
@@ -305,7 +333,7 @@ def xml_pill_badge(
     font_size_pt: float = 11.0,
     bold: bool = True,
 ) -> str:
-    fn = escape(font_name)
+    fn = esc_attr(font_name)
     col = parse_hex(text_hex)
     sz = int(round(font_size_pt * 100))
     b_val = "1" if bold else "0"
@@ -319,7 +347,7 @@ def xml_pill_badge(
         f'<a:r><a:rPr lang="zh-CN" altLang="en-US" sz="{sz}" b="{b_val}" dirty="0">'
         f'<a:solidFill><a:srgbClr val="{col}"/></a:solidFill>'
         f'<a:latin typeface="{fn}"/><a:ea typeface="{fn}"/><a:cs typeface="{fn}"/>'
-        f'</a:rPr><a:t>{escape(text)}</a:t></a:r>'
+        f'</a:rPr><a:t>{esc_text(text)}</a:t></a:r>'
         f'</a:p></p:txBody>'
     )
     return xml_shape(
@@ -346,12 +374,12 @@ def xml_picture(
     return (
         f'<p:pic>'
         f'<p:nvPicPr>'
-        f'<p:cNvPr id="{shape_id}" name="{escape(name)}" descr="{escape(descr)}"/>'
+        f'<p:cNvPr id="{shape_id}" name="{esc_attr(name)}" descr="{esc_attr(descr)}"/>'
         f'<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr>'
         f'<p:nvPr/>'
         f'</p:nvPicPr>'
         f'<p:blipFill>'
-        f'<a:blip r:embed="{rel_id}"/>'
+        f'<a:blip r:embed="{esc_attr(rel_id)}"/>'
         f'<a:stretch><a:fillRect/></a:stretch>'
         f'</p:blipFill>'
         f'<p:spPr>'
@@ -379,6 +407,13 @@ def wrap_slide_xml(bg_fill_xml: str, shapes: Sequence[str]) -> str:
     )
 
 
+def assert_valid_xml(part_name: str, xml_str: str) -> None:
+    try:
+        ET.fromstring(xml_str.encode("utf-8"))
+    except ET.ParseError as exc:
+        raise ValueError(f"Generated invalid XML in {part_name}: {exc}") from exc
+
+
 def write_ooxml_package(
     output_path: Path,
     slide_xmls: List[str],
@@ -389,7 +424,7 @@ def write_ooxml_package(
 ) -> None:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     n = len(slide_xmls)
-    fn = escape(default_font)
+    fn = esc_attr(default_font)
 
     slide_overrides = "".join(
         f'<Override PartName="/ppt/slides/slide{i}.xml" '
@@ -421,8 +456,8 @@ def write_ooxml_package(
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>'
-        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
-        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
+        f'<Relationship Id="rId2" Type="{CORE_PROPS_REL}" Target="docProps/core.xml"/>'
+        f'<Relationship Id="rId3" Type="{EXT_PROPS_REL}" Target="docProps/app.xml"/>'
         '</Relationships>'
     )
 
@@ -540,7 +575,7 @@ def write_ooxml_package(
         '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
         'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
         'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
-        f'<dc:title>{escape(deck_title)}</dc:title>'
+        f'<dc:title>{esc_text(deck_title)}</dc:title>'
         '<dc:creator>kitt-ppt-design</dc:creator>'
         f'<dcterms:created xsi:type="dcterms:W3CDTF">{now}</dcterms:created>'
         f'<dcterms:modified xsi:type="dcterms:W3CDTF">{now}</dcterms:modified>'
@@ -548,31 +583,40 @@ def write_ooxml_package(
     )
     app_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/extended-properties">'
+        f'<Properties xmlns="{EXT_PROPS_NS}">'
         '<Application>kitt-ppt-design</Application>'
         f'<Slides>{n}</Slides>'
         '<PresentationFormat>On-screen Show (16:9)</PresentationFormat>'
         '</Properties>'
     )
 
+    xml_parts: Dict[str, str] = {
+        "[Content_Types].xml": content_types,
+        "_rels/.rels": root_rels,
+        "docProps/core.xml": core_xml,
+        "docProps/app.xml": app_xml,
+        "ppt/presentation.xml": presentation_xml,
+        "ppt/_rels/presentation.xml.rels": presentation_rels,
+        "ppt/slideMasters/slideMaster1.xml": slide_master_xml,
+        "ppt/slideMasters/_rels/slideMaster1.xml.rels": slide_master_rels,
+        "ppt/slideLayouts/slideLayout1.xml": slide_layout_xml,
+        "ppt/slideLayouts/_rels/slideLayout1.xml.rels": slide_layout_rels,
+        "ppt/theme/theme1.xml": theme_xml,
+        "ppt/presProps.xml": pres_props,
+        "ppt/viewProps.xml": view_props,
+        "ppt/tableStyles.xml": table_styles,
+    }
+    for i, (sxml, rxml) in enumerate(zip(slide_xmls, slide_rels_xmls), start=1):
+        xml_parts[f"ppt/slides/slide{i}.xml"] = sxml
+        xml_parts[f"ppt/slides/_rels/slide{i}.xml.rels"] = rxml
+
+    # Validate every XML part before writing to disk
+    for part_name, part_xml in xml_parts.items():
+        assert_valid_xml(part_name, part_xml)
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", content_types)
-        z.writestr("_rels/.rels", root_rels)
-        z.writestr("docProps/core.xml", core_xml)
-        z.writestr("docProps/app.xml", app_xml)
-        z.writestr("ppt/presentation.xml", presentation_xml)
-        z.writestr("ppt/_rels/presentation.xml.rels", presentation_rels)
-        z.writestr("ppt/slideMasters/slideMaster1.xml", slide_master_xml)
-        z.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", slide_master_rels)
-        z.writestr("ppt/slideLayouts/slideLayout1.xml", slide_layout_xml)
-        z.writestr("ppt/slideLayouts/_rels/slideLayout1.xml.rels", slide_layout_rels)
-        z.writestr("ppt/theme/theme1.xml", theme_xml)
-        z.writestr("ppt/presProps.xml", pres_props)
-        z.writestr("ppt/viewProps.xml", view_props)
-        z.writestr("ppt/tableStyles.xml", table_styles)
-        for i, (sxml, rxml) in enumerate(zip(slide_xmls, slide_rels_xmls), start=1):
-            z.writestr(f"ppt/slides/slide{i}.xml", sxml)
-            z.writestr(f"ppt/slides/_rels/slide{i}.xml.rels", rxml)
+        for part_name, part_xml in xml_parts.items():
+            z.writestr(part_name, part_xml)
         for mpath, mbytes in media_files.items():
             z.writestr(mpath, mbytes)

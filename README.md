@@ -4,7 +4,7 @@
 
 **给 AI 用的完整 PPT 设计 Skill：融合深/浅蓝白汇报、既有母版局部美化与书法结尾金句页，零依赖输出 8 种原生可编辑 PPTX，开箱即用。**
 
-[![Version](https://img.shields.io/badge/version-v3.0.0-1d4ed8?style=flat-square)](./SKILL.md)
+[![Version](https://img.shields.io/badge/version-v3.0.1-1d4ed8?style=flat-square)](./SKILL.md)
 [![Runtime](https://img.shields.io/badge/python-%E2%89%A53.9%20%2B%20Pillow-0f2a52?style=flat-square)](./SKILL.md)
 [![Dependencies](https://img.shields.io/badge/python--pptx%20dependency-0-059669?style=flat-square)](./scripts/build_ppt.py)
 [![License](https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square)](./LICENSE)
@@ -147,9 +147,10 @@ kitt-ppt-design/
 ├── scripts/
 │   ├── ooxml_core.py                  # 纯标准库 + Pillow 原生 OOXML 底层内核
 │   ├── build_ppt.py                   # 8 页型全能 PPTX 构建器（含双版本输出）
-│   ├── audit_ppt.py                   # 12 项体检门禁 + 保留区校验 + 渲染脚本
+│   ├── restyle_slide.py               # 既有企业 PPT 指定页局部美化（保母版与保留区）
+│   ├── audit_ppt.py                   # 自动化体检门禁 + 保留区逐字节校验 + 渲染
 │   ├── extract_calligraphy.py         # 书法透明图提取、实心化与安全留白修复
-│   ├── build_quote_pptx.py            # 兼容入口（转发至 build_ppt.py）
+│   ├── build_quote_pptx.py            # 兼容入口（默认 closing-quote）
 │   └── audit_quote_pptx.py            # 兼容入口（转发至 audit_ppt.py）
 ├── assets/
 │   ├── kitt-ppt-showcase.pptx         # 4 页蓝白 + 书法收尾融合展示样稿

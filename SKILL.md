@@ -8,12 +8,12 @@ description: >-
   触发场景：制作整套或单页蓝白汇报 PPT、一页纸架构/方案对照 PPT、既有企业 PPT 局部美化、制作带书法大字的宽屏摄影结尾金句页。
   不触发场景：仅需 HTML 网页报告（改用 kitt-blue-design）、仅需技术拓扑图（改用 kitt-diagram-design）或纯文字大纲。
 metadata:
-  version: "3.0.0"
+  version: "3.0.1"
 ---
 
 # Kitt PPT Design · 完整蓝白汇报与书法收尾 PPT 技能 (v3.0)
 
-将「**蓝白双风格演示体系（Deep / Light 严格隔离）** + **大场景摄影书法结尾金句页** + **既有企业 PPT 母版局部美化**」融合为一套零第三方依赖（仅 Python 3 标准库 + Pillow，无需 `python-pptx`）的原生 OOXML 工程技能。所有交付均为 100% 原生可编辑 `.pptx`，经 12 项自动化体检与 LibreOffice 实图目视双闭环验收。
+将「**蓝白双风格演示体系（Deep / Light 严格隔离）** + **大场景摄影书法结尾金句页** + **既有企业 PPT 母版局部美化**」融合为一套零第三方依赖（仅 Python 3 标准库 + Pillow，无需 `python-pptx`）的原生 OOXML 工程技能。正文页与文本替代版全部为原生可编辑形状与文本框（书法版结尾页的主标题为独立透明 PNG，可移动/缩放/替换，并同步交付全文本可编辑替代版），经自动化体检与 LibreOffice 实图目视双闭环验收。
 
 > **运行前提与调用约定**：
 > - 环境仅需 **Python 3 + Pillow**（零 `python-pptx` / `numpy` 依赖）；自动出图目视验收需本机具备 `soffice` / `libreoffice`。
@@ -27,7 +27,7 @@ metadata:
 |---|---|---|
 | **模式 A：蓝白整套汇报 / 单页方案**（`deep` 或 `light`） | [DESIGN.md](./DESIGN.md) · [蓝白页型规范](./references/blue-white-slides.md) | `scripts/build_ppt.py` · [整套示例 Spec](./examples/full-deck-spec.json) · [融合样稿](./assets/kitt-ppt-showcase.pptx) |
 | **模式 B：大场景摄影书法结尾金句页**（5 种构图 + 双版本） | [结尾金句规范](./references/design-system.md) · [摄影意象](./references/golden-photography.md) · [生图配方](./references/prompt-recipes.md) | `scripts/extract_calligraphy.py` · `scripts/build_ppt.py --emit-both` · [书法样页](./assets/closing-quote-calligraphy.pptx) |
-| **模式 C：既有企业 PPT 局部美化与母版保护** | [既有 PPT 美化指南](./references/restyling-guide.md) | `scripts/audit_ppt.py --preserve-from <orig.pptx> --preserve-names ...` |
+| **模式 C：既有企业 PPT 局部美化与母版保护** | [既有 PPT 美化指南](./references/restyling-guide.md) | `scripts/restyle_slide.py` · `scripts/audit_ppt.py --preserve-from <orig.pptx> --preserve-names ...` |
 
 ---
 

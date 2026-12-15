@@ -114,12 +114,9 @@
     {
       "type": "closing-quote",
       "layout": "left-stack",
-      "theme": "golden-photo",
+      "theme": "deep-blue",
       "title": "同行致远",
-      "subtitle": "因为彼此，才能走得更远。",
-      "background": "./bg-team-sunrise.jpg",
-      "calligraphy_image": "./calligraphy-tongxing.png",
-      "scrim": "auto"
+      "subtitle": "因为彼此，才能走得更远。"
     }
   ]
 }

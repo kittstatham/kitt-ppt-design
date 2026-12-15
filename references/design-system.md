@@ -36,16 +36,6 @@
 - 当背景文字区自然暗部足够深（平均对比度 ≥ 4.8 且 10 分位最亮区 ≥ 3.6）时，不强加遮罩，保持摄影原片通透感。
 - 当背景文字区偏亮时，`scrim: "auto"` 自动在文字侧叠加一个**独立可编辑的线性渐变矩形**（`<a:gradFill>`，3 段平滑衰减：`alpha=74% → 43% → 0%`），无生硬矩形边界，用户可在 PowerPoint 中自由微调透明度或删除。
 
-## 6. 10 项自动体检门禁
+## 6. 自动化体检门禁
 
-交付前统一通过 `scripts/audit_quote_pptx.py` 校验：
-1. `slide-size-16x9`：标准 16:9 EMU，无 `screen4x3` 残留。
-2. `ea-font-declared`：所有中文文本均声明 `<a:ea>`。
-3. `no-theme-shadow`：无非零 `effectRef` 默认灰影。
-4. `text-wrap-safe`：无 `wrap="none"` 溢出隐患。
-5. `safe-margins`：所有文字/书法均在安全边距内。
-6. `text-exact-match`：与 Spec 文案逐字一致，且无中英/全角标点异常空格。
-7. `calligraphy-alpha-health`：书法实心率 ≥ 25% 且四边 `border_hits == 0`。
-8. `no-patch-crop`：书法图不含 `a:srcRect` 补丁裁切。
-9. `contrast-wcag`：大标题 ≥ 3.0:1，辅助句 ≥ 4.5:1。
-10. `asset-weight`：单页平均体积 ≤ 1.2 MB。
+交付前统一通过 `scripts/audit_ppt.py`（兼容旧入口 `scripts/audit_quote_pptx.py`）校验，涵盖包级标准 URI、16:9 画布、逐 run `<a:ea>`、零主题灰影、蓝影卫生、零画布外残留、安全换行、安全边距、Spec 全量文案与标点空格、书法实心率/零贴边、无 `srcRect` 补丁裁切、真实 WCAG 对比度与单页体积。
