@@ -1,42 +1,75 @@
-# DESIGN.md — PPT 结尾金句页设计契约 (v2.0)
+# DESIGN.md — Kitt PPT Design 统一设计契约 (v3.0)
 
 ## 1. Design Identity
 - **Name**: `kitt-ppt-design`
-- **Canvas**: 16:9 Widescreen (`13.333 × 7.500 in` / `12192000 × 6858000 EMU`, `1920 × 1080 px` reference)
-- **Visual Principle**: 大场景真实摄影纵深 + 清晰暗部负空间 + 高辨识度书法主视觉 + 克制紧凑的辅助收束句。拒绝满屏贴字、拒绝生硬半透明色块、拒绝封面化栏目标签堆叠。
+- **Canvas**: 16:9 Widescreen (`13.333 × 7.500 in` / `12192000 × 6858000 EMU`, 亦兼容企业宽屏 `20 × 11.25 in`)
+- **Architecture**: 一套契约统筹「**蓝白双风格汇报（Light / Deep）**」与「**大场景摄影书法结尾金句页**」，零第三方 `python-pptx` 依赖，全部输出原生可编辑 OOXML。
 
-## 2. Theme Presets (Color Tokens)
+## 2. Blue-White Presentation Tokens (Aligned with `blue-white-design` v3.4)
+
+```yaml
+colors:
+  primary: "#1D6EF5"          # 强调线、节点、蓝色柔影基色（不做浅底小字）
+  ink: "#0F2A52"              # 墨蓝主标题与正文（替代纯黑）
+  muted: "#3B5B8F"            # 次级说明、脚注、页码
+  link: "#1554B0"             # 浅蓝底标签、KPI 数值、子卡主标题（WCAG >= 4.5:1）
+  sky-sub: "#1E447A"          # 浅天蓝渐变顶区条件说明（WCAG >= 5.5:1）
+  surface: "#FFFFFF"
+  tint: "#E8F1FF"
+  line: "#DBE7F7"
+  border-soft: "#CFE0F7"
+  border-accent: "#A5C7FA"
+  dash-line: "#B8D3FA"
+  deep-hero-start: "#0B3EA8"
+  deep-hero-mid: "#1D6EF5"
+  deep-hero-end: "#4F9CFF"
+  deep-scrim: "rgba(15, 42, 82, 0.52)"
+  light-page-edge: "#EEF4FD"
+  light-page-mid: "#F7FAFD"
+  light-hero-start: "#DEEDFF"
+  light-column-sky-a: "#A8CCFF"
+  light-column-sky-b: "#9EC6FF"
+  role-core-end: "#ECF4FF"
+  role-partner-end: "#FFEFD6"
+  role-partner-ink: "#895B11"
+  role-support-end: "#E2E8F2"
+  success: "#146A45"
+  success-bg: "#E6F7EE"
+  warning: "#895B11"
+  warning-bg: "#FFF3E0"
+  danger: "#B42335"
+  danger-bg: "#FFECEC"
+```
+
+- **三段式缎面白瓷卡片**：`165°` 线性渐变 `0% #FFFFFF → 60% #FAFCFF → 100% #EEF5FF` + `1.05–1.15pt #CFE0F7` 描边 + `#1D6EF5` 蓝色柔影（`alpha 7%–12%`, `blur 10–16pt`, `dist 2.5–4pt`）。默认不加左侧/顶部粗装饰色条。
+- **五段连续纵向渐变重点列**：列 A `0% #A8CCFF → 15% #C7DFFF → 28% #E1EEFF → 66% #ECF4FF → 100% #E2EEFF`；列 B `0% #9EC6FF → 15% #C0DBFF → 28% #DEECFF → 66% #EAF3FF → 100% #DFECFF`；`1.25pt #A7C8FA` 描边。
+
+## 3. Closing-Quote Theme Presets
 
 | Preset | `title_color` | `subtitle_color` | `accent_color` | `scrim_color` | 适用场景 |
 |---|---|---|---|---|---|
-| `golden-photo` (默认) | `#F7F4ED` | `#EFECE4` | `#F4C486` | `#091322` | 暖金日出、突破、新征程、年度汇报、Workshop |
-| `deep-blue` | `#F5F8FF` | `#DCE8FA` | `#60A5FA` | `#071A42` | 科技发布、架构演进、稳健协同、企业蓝调 |
-| `ink-minimal` | `#F5F5F0` | `#E2E8F0` | `#D97706` | `#0F172A` | 极简暗调、人文思考、哲学/管理金句 |
-| `ink-light` | `#0F172A` | `#334155` | `#B45309` | `#F8FAFC` | 留白浅色摄影、水墨宣纸、极简亮调品牌 |
+| `golden-photo` (默认) | `#F7F4ED` | `#EFECE4` | `#F4C486` | `#091322` | 暖金日出、突破、新征程、Workshop |
+| `deep-blue` | `#F5F8FF` | `#DCE8FA` | `#60A5FA` | `#071A42` | 科技发布、架构演进、企业蓝调 |
+| `ink-minimal` | `#F5F5F0` | `#E2E8F0` | `#D97706` | `#0F172A` | 极简暗调、人文与管理金句 |
+| `ink-light` | `#0F172A` | `#334155` | `#B45309` | `#F8FAFC` | 留白浅色摄影、宣纸水墨品牌 |
 
-> 用户提供明确品牌色时，通过 Spec 的 `title_color` / `subtitle_color` / `accent_color` / `scrim_color` 字段直接覆写。
+## 4. Slide Types & Geometry
 
-## 3. Typography & Optical Hierarchy
+| Type ID | 模式 | 核心用途 |
+|---|---|---|
+| `cover` | `light` / `deep` | 封面页（浅蓝白缎面首屏 / 深蓝白保护层反白首屏） |
+| `agenda` | `light` / `deep` | 2–4 章目录议程（`01 /` 文字编号或深蓝实心编号块） |
+| `kpi-cards` | `light` / `deep` | 3–4 枚大数字 KPI 卡 + 下方要点拆解卡 |
+| `compare-columns` | `light` | 2–3 列同级重点列五段连续渐变对照 + 缎面子卡 |
+| `role-matrix` | `light` | 三方角色职责矩阵 + 图例 + 跨列浅蓝虚线扫读 |
+| `timeline` | `light` / `deep` | 3–5 阶段横向路线图 + 白边圆形节点徽章 |
+| `summary` | `light` / `deep` | 行动收尾页（浅蓝底盘 / 深海蓝保护层 + 3 项下一步） |
+| `closing-quote` | 5 种构图 | 大场景摄影 + 透明书法主标题 + 自适应渐变遮罩 |
 
-| 层级 | 字号建议 | 字重 | 行距 | 字体栈（必须同时声明 `<a:ea>` + `<a:latin>`） |
-|---|---|---|---|---|
-| 书法主标题（透明图） | 等效 64–96 pt 视觉高度 | 手写毛笔 | — | 统一着墨色温（如 `#F7F4ED`），实心率 ≥ 80%，零贴边 |
-| 文本主标题（替代版） | 56–72 pt（双行长句 52–58 pt） | Bold | `1.16×` | macOS: `Hiragino Sans GB`；Windows: `Microsoft YaHei`；开源: `Noto Sans SC` |
-| 混排续句（`hybrid-inline`） | 30–34 pt | Regular | `1.20×` | 与辅助句同字体、与书法主标题同色温 |
-| 辅助收束句 | 20–24 pt（最多 1–2 行） | Regular | `1.35×` | 无衬线易读黑体（禁止过细装饰小字） |
-
-## 4. Layout System (5 Standard Compositions)
-
-| Layout ID | 文本安全区 | 视觉主体区 | 渐变遮罩方向 | 最佳文案长度 |
-|---|---|---|---|---|
-| `left-stack` | 左侧 `x=0.85"`, `w=5.80"` | 右侧 45% | 左→右 (`0°`) | 4–6 字单行金句 |
-| `right-stack` | 右侧 `x=6.95"`, `w=5.55"` | 左侧 45% | 右→左 (`180°`) | 4–6 字单行金句 |
-| `left-tall` | 左侧 `x=0.85"`, `h=2.75"` | 右侧 45% | 左→右 (`0°`) | 6–12 字双行金句 |
-| `hybrid-inline` | 左中段（书法关键词 + 同行续句） | 右侧 35%–40% | 左→右 (`0°`) | 2–3 字书法词 + 6–12 字续句 |
-| `bottom-band` | 底部横幅 `y=4.45"–6.75"` | 中上部 60% | 下→上 (`270°`) | 广角风光/建筑/大合照收尾 |
-
-## 5. Hard Engineering Constraints (Enforced by `audit_quote_pptx.py`)
-1. **Safe Margins**: 左右边距 ≥ `6%`（`0.80"`，光学对齐最小容差 `0.74"`），上下边距 ≥ `8%`（`0.60"`）。
-2. **WCAG Contrast**: 文本区域与背景（含渐变遮罩合成）平均对比度大标题 ≥ `3.0:1`，辅助句 ≥ `4.5:1`；`scrim: "auto"` 在平均对比度 `< 4.8` 或 10 分位最亮区 `< 3.6` 时自动生效。
-3. **Clean OOXML**: 严禁 `type="screen4x3"`、严禁非零 `effectRef` 灰影、严禁 `wrap="none"`、严禁缺失 `<a:ea>`、严禁书法图 `a:srcRect` 补丁裁切。
-4. **Asset Weight**: 摄影背景统一转为 1920×1080 高质量 JPEG（Q=90），单页平均体积 ≤ `1.2 MB`（推荐 `0.25–0.5 MB`）。
+## 5. Hard Engineering Gate (Enforced by `scripts/audit_ppt.py`)
+1. 标准 16:9 比例，无 `type="screen4x3"` 残留。
+2. 所有中文 run 均声明 `<a:ea>` + `<a:latin>` + `<a:cs>`；严禁 `wrap="none"`。
+3. 零非零 `effectRef` 默认灰影；所有 `<a:outerShdw>` 必须为蓝色系（严禁灰黑影）。
+4. 零画布外负坐标残留元素；所有内容在安全边距内；圆角按 `min(0.5, r / min(w, h))` 等比换算。
+5. 书法图实心率 ≥ 25% 且四边 `border_hits == 0`；文字区 WCAG 对比度达标；单页平均体积 ≤ 1.2 MB。
+6. 局部美化模式支持 `--preserve-from` 对保留区 XML 逐字节一致性核验。

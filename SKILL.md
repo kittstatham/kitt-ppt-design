@@ -1,56 +1,56 @@
 ---
 name: kitt-ppt-design
 description: >-
-  根据演示主题、核心金句和品牌要求设计并确定性构建 16:9 PPT 结尾金句页（.pptx），融合暖金/深蓝摄影场景、透明书法主标题、可编辑渐变遮罩与双版本交付（书法透明图版 + 全文本可编辑替代版）。内置纯 Python 标准库 + Pillow 零第三方依赖工具链（书法抠图修复、原生 OOXML 构建器、10 项自动体检与 LibreOffice 渲染预览）。
-  触发场景：制作 PPT 结尾页、金句收尾页、封底致谢页、发布会/年会/复盘/Workshop 情绪收束页、带书法大字的宽屏摄影结尾页。
-  不触发场景：普通数据图表页、多页正文内容排版、纯文字大纲或整套演示稿的常规目录/内页制作。
+  完整的 16:9 PPT 设计与原生可编辑 PPTX 工程技能（v3.0）：融合「蓝白双风格汇报体系（深蓝白 deep / 浅蓝白 light）」、
+  「大场景摄影书法结尾金句页」与「既有企业 PPT 局部美化与母版保护」三大模式，覆盖封面、目录、KPI 总览、五段连续渐变重点列对照、
+  三方职责矩阵、路线图、行动收尾与书法金句收束全部 8 种页型。内置纯 Python 标准库 + Pillow 零第三方依赖 OOXML 工具链、
+  书法透明图抠图修复器、12 项自动化体检门禁与 LibreOffice 渲染闭环。
+  触发场景：制作整套或单页蓝白汇报 PPT、一页纸架构/方案对照 PPT、既有企业 PPT 局部美化、制作带书法大字的宽屏摄影结尾金句页。
+  不触发场景：仅需 HTML 网页报告（改用 kitt-blue-design）、仅需技术拓扑图（改用 kitt-diagram-design）或纯文字大纲。
 metadata:
-  version: "2.0.0"
+  version: "3.0.0"
 ---
 
-# PPT 结尾金句页设计 · v2.0
+# Kitt PPT Design · 完整蓝白汇报与书法收尾 PPT 技能 (v3.0)
 
-以用户的汇报主题、真实金句、品牌规范与交付格式为核心，交付**情绪克制、画面有纵深、文字高可读、跨设备零翻车**的 16:9 演示结尾金句页。本技能内置零第三方依赖（仅 Python 3 标准库 + Pillow）的确定性工程流水线，杜绝手工拼装 PPTX 常见的字体缺失、主题灰影、抠图发虚与文本框溢出问题。
+将「**蓝白双风格演示体系（Deep / Light 严格隔离）** + **大场景摄影书法结尾金句页** + **既有企业 PPT 母版局部美化**」融合为一套零第三方依赖（仅 Python 3 标准库 + Pillow，无需 `python-pptx`）的原生 OOXML 工程技能。所有交付均为 100% 原生可编辑 `.pptx`，经 12 项自动化体检与 LibreOffice 实图目视双闭环验收。
 
 > **运行前提与调用约定**：
-> - 环境仅需 **Python 3 + Pillow**（无需安装 `python-pptx` 或 `numpy`）；若需命令行自动渲染实图，需本机存在 `soffice` / `libreoffice`。
-> - **始终在用户当前工作目录执行命令**，通过本技能目录下的 `scripts/*.py` 绝对路径调用，不把交付产物写进技能目录。
+> - 环境仅需 **Python 3 + Pillow**（零 `python-pptx` / `numpy` 依赖）；自动出图目视验收需本机具备 `soffice` / `libreoffice`。
+> - **始终在用户当前工作目录执行命令**，通过本技能目录下 `scripts/*.py` 的绝对路径调用，不把交付产物写进技能目录。
 
 ---
 
-## 选型与渐进披露导航
+## 三大模式与渐进披露导航
 
-| 需求环节 | 必读文档 / 资产 | 用途说明 |
+| 模式与使用场景 | 必读规范 | 核心脚本与示例 |
 |---|---|---|
-| 设计契约与机读 Token | [DESIGN.md](./DESIGN.md) | 4 套色板预设、5 种构图、字阶、安全边距与对比度底线 |
-| 版式、字体与遮罩细则 | [references/design-system.md](./references/design-system.md) | 构图选型矩阵、跨平台中文字体栈、光学对齐与双版本说明 |
-| 摄影意象与视觉方向 | [references/golden-photography.md](./references/golden-photography.md) | 暖金自然光、深海蓝金、水墨极简等场景与情绪映射 |
-| 背景与书法生图配方 | [references/prompt-recipes.md](./references/prompt-recipes.md) | 负空间摄影背景 Prompt + 纯黑底白字书法图两步法模板 |
-| 示例 JSON Spec | [examples/sample-spec.json](./examples/sample-spec.json) | 覆盖常见构图的输入契约参考 |
-| 内置参考样页 | [assets/closing-quote-calligraphy.pptx](./assets/closing-quote-calligraphy.pptx) / [closing-quote-samples.pptx](./assets/closing-quote-samples.pptx) | 通过 10 项体检的书法版 & 全文本替代版参考 |
+| **模式 A：蓝白整套汇报 / 单页方案**（`deep` 或 `light`） | [DESIGN.md](./DESIGN.md) · [蓝白页型规范](./references/blue-white-slides.md) | `scripts/build_ppt.py` · [整套示例 Spec](./examples/full-deck-spec.json) · [融合样稿](./assets/kitt-ppt-showcase.pptx) |
+| **模式 B：大场景摄影书法结尾金句页**（5 种构图 + 双版本） | [结尾金句规范](./references/design-system.md) · [摄影意象](./references/golden-photography.md) · [生图配方](./references/prompt-recipes.md) | `scripts/extract_calligraphy.py` · `scripts/build_ppt.py --emit-both` · [书法样页](./assets/closing-quote-calligraphy.pptx) |
+| **模式 C：既有企业 PPT 局部美化与母版保护** | [既有 PPT 美化指南](./references/restyling-guide.md) | `scripts/audit_ppt.py --preserve-from <orig.pptx> --preserve-names ...` |
+
+---
+
+## 选型规则（先执行）
+
+1. **蓝白双风格严格隔离（不混搭）**：
+   - **浅蓝白（`light`，默认）**：浅蓝开场、墨蓝正文（`#0F2A52`）、三段式缎面白瓷卡（无左/顶粗装饰条）、五段连续纵向渐变重点列、三方角色矩阵、浅蓝收尾。适合方案汇报、一页纸对照、架构评审与既有 PPT 局部美化。
+   - **深蓝白（`deep`）**：深海蓝三段渐变封面与收尾 + 墨蓝保护层反白结论 + 白浮正文卡。适合高管重点汇报、成果总览与季度复盘。
+2. **8 种原生页型按需组合**：
+   - `cover`（封面）· `agenda`（目录）· `kpi-cards`（KPI 与要点总览）· `compare-columns`（同级重点列连续渐变对照）· `role-matrix`（三方职责矩阵 + 图例）· `timeline`（阶段路线图）· `summary`（行动收尾）· `closing-quote`（大场景摄影书法结尾金句页）。
+3. **自由混排**：整套汇报可用蓝白正文页展开逻辑，最后一页无缝衔接 `closing-quote` 大场景书法金句页收束情绪。
 
 ---
 
 ## 标准工作流（5 步闭环）
 
-### 第 1 步：确认需求与文案（最少打扰）
-1. 提取或确认 5 个槽位：**演讲主题与受众、主标题金句、辅助句、品牌色/视觉风格、页数与交付格式**。
-2. 缺失且不阻塞时采用合理默认：16:9 画幅、1 页、暖金摄影方向（`golden-photo`）、双版本 `.pptx` 交付（书法图版 + 全文本替代版）。
-3. **文案铁律**：用户提供的金句逐字保留，严禁擅自增删或改写；中英文与全角标点之间不得插入多余空格（例如应写 `AI，让想法真正发生` 而非 `AI ，让想法真正发生`）。
+### 第 1 步：确认边界与文案（最少打扰）
+- 确认核心输入：**主题与受众、风格（`light` / `deep`）、页数与页型清单、真实文案/数据**；若是既有 PPT 局部美化，先明确**不可改动的保留区**。
+- **文案铁律**：用户提供的金句与业务数据逐字保留，严禁虚构统计数字；中英文与全角标点之间不得插入多余空格。
 
-### 第 2 步：构图与主题选型
-按文案长度与情绪从 5 种标准构图中择一（详见 [references/design-system.md](./references/design-system.md)）：
-- `left-stack`（左文右景）：4–6 字单行金句 + 右侧群体/山脊/主视觉。
-- `right-stack`（右文左景）：4–6 字单行金句 + 左侧人物/雪山/远景。
-- `left-tall`（左侧双行长金句）：6–12 字双行金句 + 右侧灯塔/海面/纵深光。
-- `hybrid-inline`（书法关键词 + 黑体续句混排）：2–3 字书法大词 + 同行黑体续句 + 下方辅助句。
-- `bottom-band`（沉底压景）：大场景建筑/广角风光/合照，底部柔和暗部渐变托底。
-
-### 第 3 步：准备背景图与书法透明图
-1. **背景图**：按 [references/prompt-recipes.md](./references/prompt-recipes.md) 要求，优先使用用户自有/获授权素材或调用当前环境可用的图像生成工具生成 16:9 摄影背景；**务必在文字侧预留 40%–48% 干净暗部负空间，禁止生成任何文字或水印**。
-2. **书法主标题图（推荐两步法，勿直接让生图模型输出透明 PNG）**：
-   - 先生成**纯黑底（`#000000`）纯白字（`#FFFFFF`）**高对比毛笔书法图，逐字目视核验无错字、无缺笔、无多余印章杂点。
-   - 再调用 `scripts/extract_calligraphy.py` 自动完成底噪清理、色阶实心拉伸（确保核心笔画 `alpha=255` 饱满不发虚）、统一着墨色温（默认暖白 `#F7F4ED`）与四周安全留白（杜绝贴边断笔）：
+### 第 2 步：准备可选摄影与书法素材（涉及 `closing-quote` 时）
+- 背景图按 [references/prompt-recipes.md](./references/prompt-recipes.md) 预留 40%–48% 暗部负空间，禁文字与水印。
+- 书法主标题走两步法：先生成**纯黑底白字**高对比毛笔图并逐字核验，再用 `extract_calligraphy.py` 提取实心饱满、统一暖白色温且零贴边的 RGBA PNG：
 
 ```bash
 python3 "$SKILL_DIR/scripts/extract_calligraphy.py" \
@@ -58,42 +58,34 @@ python3 "$SKILL_DIR/scripts/extract_calligraphy.py" \
   --mode auto --tint "#F7F4ED"
 ```
 
-### 第 4 步：确定性构建双版本 PPTX
-编写 JSON Spec 后调用 `scripts/build_quote_pptx.py`，一次同步产出**书法透明图版**与**全文本可编辑替代版**：
+### 第 3 步：确定性构建原生可编辑 PPTX
+编写 JSON Spec 后调用 `scripts/build_ppt.py`（若含书法结尾页，追加 `--emit-both` 同步输出全文本可编辑替代版）：
 
 ```bash
-python3 "$SKILL_DIR/scripts/build_quote_pptx.py" \
-  ./quote-spec.json ./closing-calligraphy.pptx \
-  --emit-both ./closing-editable.pptx
+python3 "$SKILL_DIR/scripts/build_ppt.py" \
+  ./deck-spec.json ./output.pptx \
+  --emit-both ./output-editable.pptx
 ```
 
-构建器自动强制执行全部 OOXML 与视觉硬规则：
-- 标准 16:9 画布（`12192000 × 6858000` EMU），无 `screen4x3` 残留。
-- 所有文本同时声明 `<a:latin>` + `<a:ea>` + `<a:cs>` 字体，且启用 `wrap="square"` 防溢出。
-- 零主题灰影（不写非零 `effectRef`）。
-- 书法图基于真实墨迹 `alpha.getbbox()` 与强调线、辅助句执行**光学对齐**。
-- 自动将背景图 Cover 裁切并优化为 1920×1080 高质量 JPEG；实测文字区 WCAG 对比度不足时，自动插入可编辑原生定向渐变遮罩（`<a:gradFill>`）。
-
-### 第 5 步：10 项体检门禁与目视渲染验收
-交付前必须运行 `scripts/audit_quote_pptx.py`（通过全部 10 项体检，`error_count == 0`），并在有 `soffice` 时渲染 PNG 逐页目视复核：
+### 第 4 步：12 项自动化体检门禁
+交付前必须运行 `scripts/audit_ppt.py` 并通过全部 12 项校验（`error_count == 0`）；局部美化额外附加 `--preserve-from` 与 `--preserve-names` 做保留区 XML 逐字节核验：
 
 ```bash
-python3 "$SKILL_DIR/scripts/audit_quote_pptx.py" \
-  ./closing-calligraphy.pptx \
-  --spec ./quote-spec.json \
+python3 "$SKILL_DIR/scripts/audit_ppt.py" \
+  ./output.pptx \
+  --spec ./deck-spec.json \
   --render ./preview_pngs
 ```
 
-交付时清晰说明：
-1. 书法版（可移动/缩放/替换，字形不可直接改）与文本替代版（可直接改字）的文件路径及差异；
-2. 已完成的验证层级（10 项 OOXML/对比度结构体检、LibreOffice 渲染实图核验，以及是否经过目标软件如 PowerPoint/Keynote 实测）；如跨平台打开，提醒检查目标设备字体匹配情况。
+### 第 5 步：实图目视复核与交付
+逐页检查渲染 PNG，核验无灰影、无文字截断/折行错位、渐变过渡自然、留白均衡。交付时清晰列出源 `.pptx`（及替代版）路径、已完成的验证层级与跨端字体说明。
 
 ---
 
 ## 核心铁律（不可违背）
 
-1. **严禁伪可编辑与盗用参考图**：不得将整页文字烧录进背景大图冒充可编辑 PPT；不得直接裁用带水印或带字的参考图。
-2. **严禁漏写 `<a:ea>` 与 `wrap="none"`**：所有中文文本块必须完整声明东亚字体并允许安全换行。
-3. **严禁发虚/断笔书法图**：书法透明图核心实心比例须 ≥ 25%（推荐 ≥ 80%），四周 1px 边界 `border_hits` 必须为 `0`，不得在 PPTX XML 中用 `a:srcRect` 打裁切补丁。
-4. **对比度底线**：文字区实测（含渐变遮罩合成后）大标题 ≥ 3.0:1、辅助句 ≥ 4.5:1；若背景过亮，必须通过可编辑渐变遮罩压暗而非降低文字辨识度。
-5. **不覆盖模板**：`assets/` 中样页仅供对照或复制参考，禁止直接覆盖原模板文件。
+1. **严禁伪可编辑与样式混搭**：绝不把整页渲染成大图贴入幻灯片；`deep` 与 `light` 的封面、收尾、字色严格隔离。
+2. **蓝白质感四原则**：浅蓝白重点列必须使用五段连续纵向渐变（不做深蓝硬切冠头，不用深橙/浅桃悬殊对比）；普通卡片默认不加左/顶粗装饰色条，靠三段缎面渐变 + 精细浅蓝描边 + `#1D6EF5` 蓝色弥散柔影建立层次；严禁灰黑阴影。
+3. **OOXML 硬规则**：标准 16:9 画布（无 `screen4x3` 残留）；清零 `<a:effectRef idx="0">` 消除默认灰影；严守 `xfrm → prstGeom → fill → ln → effectLst` 顺序；所有中文文本同时声明 `<a:ea>` + `<a:latin>` + `<a:cs>` 并启用 `wrap="square"`；圆角按短边等比公式 `min(0.5, r / min(w, h))` 换算；清理画布外负坐标残留。
+4. **书法与对比度底线**：书法透明图实心率 ≥ 25%（推荐 ≥ 85%）、四边 `border_hits == 0`、基于真实墨迹 `bbox` 自动光学对齐；文字区 WCAG 对比度大标题 ≥ 3.0:1、正文/辅助句 ≥ 4.5:1，偏亮背景自动叠加可编辑定向渐变遮罩。
+5. **既有母版保护**：美化既有 `.pptx` 时保留原画布尺寸、母版底纹、动态页码及用户指定不改区，并通过 XML 逐字节比对验收。

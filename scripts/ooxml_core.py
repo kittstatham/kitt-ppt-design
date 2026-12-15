@@ -1,0 +1,578 @@
+#!/usr/bin/env python3
+"""Zero-dependency OOXML primitives (Python stdlib + Pillow only) for kitt-ppt-design.
+
+Enforces strict OOXML element ordering (`a:xfrm -> a:prstGeom -> fill -> a:ln -> a:effectLst`),
+proportional rounded corners (`min(0.5, r / min(w, h))`), dual East-Asian/Latin font declarations,
+zero default theme gray shadows, and blue-tinted diffused drop shadows.
+"""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+from xml.sax.saxutils import escape
+
+from PIL import Image, ImageOps
+
+EMU_PER_INCH = 914400
+PT_TO_EMU = 12700
+SLIDE_W_IN = 13.3333333333
+SLIDE_H_IN = 7.5
+SLIDE_W_EMU = 12192000
+SLIDE_H_EMU = 6858000
+
+DEFAULT_FONT = "Hiragino Sans GB"
+
+
+def in_to_emu(inches: float) -> int:
+    return int(round(inches * EMU_PER_INCH))
+
+
+def pt_to_emu(pt: float) -> int:
+    return int(round(pt * PT_TO_EMU))
+
+
+def parse_hex(color: str) -> str:
+    c = color.strip().lstrip("#").upper()
+    if len(c) != 6:
+        raise ValueError(f"Invalid hex color: {color!r}")
+    int(c, 16)
+    return c
+
+
+def hex_to_rgb(color: str) -> Tuple[int, int, int]:
+    c = parse_hex(color)
+    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+
+
+def relative_luminance(rgb: Tuple[int, int, int]) -> float:
+    def ch(v: int) -> float:
+        s = v / 255.0
+        return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
+
+    r, g, b = rgb
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def contrast_ratio(rgb1: Tuple[int, int, int], rgb2: Tuple[int, int, int]) -> float:
+    l1 = relative_luminance(rgb1)
+    l2 = relative_luminance(rgb2)
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def flat_pixels(img: Image.Image) -> List[Tuple[int, int, int]]:
+    if hasattr(img, "get_flattened_data"):
+        return list(img.get_flattened_data())
+    return list(img.getdata())
+
+
+def measure_region_contrast(
+    bg_img: Image.Image,
+    text_rgb: Tuple[int, int, int],
+    box_in: Tuple[float, float, float, float],
+) -> Tuple[float, float]:
+    """Return (mean_contrast, p10_worst_contrast) inside box_in (x, y, w, h in inches)."""
+    w, h = bg_img.size
+    x0 = max(0, min(w - 1, int(round((box_in[0] / SLIDE_W_IN) * w))))
+    y0 = max(0, min(h - 1, int(round((box_in[1] / SLIDE_H_IN) * h))))
+    x1 = max(x0 + 1, min(w, int(round(((box_in[0] + box_in[2]) / SLIDE_W_IN) * w))))
+    y1 = max(y0 + 1, min(h, int(round(((box_in[1] + box_in[3]) / SLIDE_H_IN) * h))))
+
+    crop = bg_img.crop((x0, y0, x1, y1)).convert("RGB")
+    crop.thumbnail((80, 80))
+    pixels = flat_pixels(crop)
+    if not pixels:
+        return 21.0, 21.0
+
+    ratios = sorted(contrast_ratio(p, text_rgb) for p in pixels)
+    mean_cr = sum(ratios) / len(ratios)
+    worst_p10 = ratios[max(0, int(len(ratios) * 0.10) - 1)]
+    return mean_cr, worst_p10
+
+
+def prepare_background_jpeg(
+    bg_path: Path,
+    target_size: Tuple[int, int] = (1920, 1080),
+    quality: int = 90,
+) -> Tuple[bytes, Image.Image]:
+    im = Image.open(bg_path).convert("RGB")
+    fitted = ImageOps.fit(im, target_size, method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+    buf = io.BytesIO()
+    fitted.save(buf, format="JPEG", quality=quality, optimize=True, progressive=True)
+    return buf.getvalue(), fitted
+
+
+def prepare_calligraphy_png(png_path: Path) -> Tuple[bytes, Tuple[int, int], Tuple[float, float, float, float]]:
+    im = Image.open(png_path).convert("RGBA")
+    w, h = im.size
+    bbox = im.getchannel("A").getbbox()
+    if bbox is not None:
+        l_frac = bbox[0] / max(w, 1)
+        t_frac = bbox[1] / max(h, 1)
+        r_frac = (w - bbox[2]) / max(w, 1)
+        b_frac = (h - bbox[3]) / max(h, 1)
+    else:
+        l_frac = t_frac = r_frac = b_frac = 0.0
+    buf = io.BytesIO()
+    im.save(buf, format="PNG", optimize=True)
+    return buf.getvalue(), (w, h), (l_frac, t_frac, r_frac, b_frac)
+
+
+def round_rect_adj(w_in: float, h_in: float, radius_in: float) -> int:
+    """Compute proportional OOXML roundRect adj value using min(0.5, r / min(w, h))."""
+    short_side = max(min(w_in, h_in), 0.01)
+    ratio = min(0.5, max(0.0, radius_in / short_side))
+    return int(round(ratio * 100000))
+
+
+def xml_solid_fill(color_hex: str, alpha_pct: Optional[int] = None) -> str:
+    c = parse_hex(color_hex)
+    if alpha_pct is None or alpha_pct >= 100:
+        return f'<a:solidFill><a:srgbClr val="{c}"/></a:solidFill>'
+    a = max(0, min(100000, int(round(alpha_pct * 1000))))
+    return f'<a:solidFill><a:srgbClr val="{c}"><a:alpha val="{a}"/></a:srgbClr></a:solidFill>'
+
+
+def xml_gradient_fill(
+    stops: Sequence[Tuple[int, str, Optional[int]]],
+    angle_deg: float = 90.0,
+) -> str:
+    """Build `<a:gradFill>` with stops: list of (pos_pct 0..100, hex_color, optional alpha_pct)."""
+    ang = int(round((angle_deg % 360) * 60000))
+    gs_items = []
+    for pos_pct, hex_col, alpha_pct in stops:
+        pos = max(0, min(100000, int(round(pos_pct * 1000))))
+        c = parse_hex(hex_col)
+        if alpha_pct is None or alpha_pct >= 100:
+            gs_items.append(f'<a:gs pos="{pos}"><a:srgbClr val="{c}"/></a:gs>')
+        else:
+            a = max(0, min(100000, int(round(alpha_pct * 1000))))
+            gs_items.append(f'<a:gs pos="{pos}"><a:srgbClr val="{c}"><a:alpha val="{a}"/></a:srgbClr></a:gs>')
+    return f'<a:gradFill rotWithShape="1"><a:gsLst>{"".join(gs_items)}</a:gsLst><a:lin ang="{ang}" scaled="0"/></a:gradFill>'
+
+
+def xml_line(
+    color_hex: Optional[str] = None,
+    width_pt: float = 1.0,
+    dash: Optional[str] = None,
+    alpha_pct: Optional[int] = None,
+) -> str:
+    if not color_hex:
+        return '<a:ln><a:noFill/></a:ln>'
+    w = pt_to_emu(width_pt)
+    fill = xml_solid_fill(color_hex, alpha_pct)
+    dash_xml = f'<a:prstDash val="{dash}"/>' if dash else ''
+    return f'<a:ln w="{w}">{fill}{dash_xml}</a:ln>'
+
+
+def xml_blue_shadow(
+    color_hex: str = "1D6EF5",
+    alpha_pct: int = 10,
+    blur_pt: float = 14.0,
+    dist_pt: float = 3.5,
+    dir_deg: float = 90.0,
+) -> str:
+    c = parse_hex(color_hex)
+    blur = pt_to_emu(blur_pt)
+    dist = pt_to_emu(dist_pt)
+    ang = int(round((dir_deg % 360) * 60000))
+    a = max(0, min(100000, int(round(alpha_pct * 1000))))
+    return (
+        f'<a:effectLst>'
+        f'<a:outerShdw blurRad="{blur}" dist="{dist}" dir="{ang}" algn="ctr" rotWithShape="0">'
+        f'<a:srgbClr val="{c}"><a:alpha val="{a}"/></a:srgbClr>'
+        f'</a:outerShdw>'
+        f'</a:effectLst>'
+    )
+
+
+def xml_shape(
+    shape_id: int,
+    name: str,
+    box_in: Tuple[float, float, float, float],
+    prst: str = "roundRect",
+    radius_in: Optional[float] = 0.16,
+    fill_xml: str = "<a:noFill/>",
+    line_xml: str = "<a:ln><a:noFill/></a:ln>",
+    effect_xml: str = "<a:effectLst/>",
+    tx_body_xml: Optional[str] = None,
+) -> str:
+    x, y, w, h = [in_to_emu(v) for v in box_in]
+    if prst == "roundRect" and radius_in is not None:
+        adj = round_rect_adj(box_in[2], box_in[3], radius_in)
+        geom = f'<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val {adj}"/></a:avLst></a:prstGeom>'
+    else:
+        geom = f'<a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>'
+
+    tx = tx_body_xml or '<p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/><a:p/></p:txBody>'
+    return (
+        f'<p:sp>'
+        f'<p:nvSpPr><p:cNvPr id="{shape_id}" name="{escape(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+        f'<p:spPr>'
+        f'<a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>'
+        f'{geom}'
+        f'{fill_xml}'
+        f'{line_xml}'
+        f'{effect_xml}'
+        f'</p:spPr>'
+        f'{tx}'
+        f'</p:sp>'
+    )
+
+
+def xml_textbox(
+    shape_id: int,
+    name: str,
+    text: str,
+    box_in: Tuple[float, float, float, float],
+    font_name: str = DEFAULT_FONT,
+    font_size_pt: float = 14.0,
+    color_hex: str = "0F2A52",
+    bold: bool = False,
+    align: str = "l",
+    line_spacing_pct: int = 128000,
+    char_spacing: int = 0,
+    anchor: str = "t",
+    ins_in: Tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
+    spc_aft_pt: float = 2.0,
+) -> str:
+    x, y, w, h = [in_to_emu(v) for v in box_in]
+    l_ins, t_ins, r_ins, b_ins = [in_to_emu(v) for v in ins_in]
+    sz = int(round(font_size_pt * 100))
+    b_val = "1" if bold else "0"
+    spc_attr = f' spc="{char_spacing}"' if char_spacing else ""
+    fn = escape(font_name)
+    col = parse_hex(color_hex)
+    aft_val = int(round(spc_aft_pt * 100))
+
+    paragraphs = []
+    lines = text.split("\n")
+    for idx, line in enumerate(lines):
+        aft_xml = f'<a:spcAft><a:spcPts val="{aft_val}"/></a:spcAft>' if idx < len(lines) - 1 else '<a:spcAft><a:spcPts val="0"/></a:spcAft>'
+        paragraphs.append(
+            f'<a:p>'
+            f'<a:pPr algn="{align}">'
+            f'<a:lnSpc><a:spcPct val="{line_spacing_pct}"/></a:lnSpc>'
+            f'<a:spcBef><a:spcPts val="0"/></a:spcBef>'
+            f'{aft_xml}'
+            f'</a:pPr>'
+            f'<a:r>'
+            f'<a:rPr lang="zh-CN" altLang="en-US" sz="{sz}" b="{b_val}"{spc_attr} dirty="0">'
+            f'<a:solidFill><a:srgbClr val="{col}"/></a:solidFill>'
+            f'<a:latin typeface="{fn}"/>'
+            f'<a:ea typeface="{fn}"/>'
+            f'<a:cs typeface="{fn}"/>'
+            f'</a:rPr>'
+            f'<a:t>{escape(line)}</a:t>'
+            f'</a:r>'
+            f'</a:p>'
+        )
+
+    return (
+        f'<p:sp>'
+        f'<p:nvSpPr><p:cNvPr id="{shape_id}" name="{escape(name)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+        f'<p:spPr>'
+        f'<a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>'
+        f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+        f'<a:noFill/>'
+        f'<a:ln><a:noFill/></a:ln>'
+        f'<a:effectLst/>'
+        f'</p:spPr>'
+        f'<p:txBody>'
+        f'<a:bodyPr wrap="square" lIns="{l_ins}" tIns="{t_ins}" rIns="{r_ins}" bIns="{b_ins}" anchor="{anchor}">'
+        f'<a:noAutofit/>'
+        f'</a:bodyPr>'
+        f'<a:lstStyle/>'
+        f'{"".join(paragraphs)}'
+        f'</p:txBody>'
+        f'</p:sp>'
+    )
+
+
+def xml_pill_badge(
+    shape_id: int,
+    name: str,
+    text: str,
+    box_in: Tuple[float, float, float, float],
+    bg_hex: str,
+    text_hex: str,
+    border_hex: Optional[str] = None,
+    font_name: str = DEFAULT_FONT,
+    font_size_pt: float = 11.0,
+    bold: bool = True,
+) -> str:
+    fn = escape(font_name)
+    col = parse_hex(text_hex)
+    sz = int(round(font_size_pt * 100))
+    b_val = "1" if bold else "0"
+    tx = (
+        f'<p:txBody>'
+        f'<a:bodyPr wrap="square" lIns="54000" tIns="18000" rIns="54000" bIns="18000" anchor="ctr">'
+        f'<a:noAutofit/>'
+        f'</a:bodyPr>'
+        f'<a:lstStyle/>'
+        f'<a:p><a:pPr algn="ctr"/>'
+        f'<a:r><a:rPr lang="zh-CN" altLang="en-US" sz="{sz}" b="{b_val}" dirty="0">'
+        f'<a:solidFill><a:srgbClr val="{col}"/></a:solidFill>'
+        f'<a:latin typeface="{fn}"/><a:ea typeface="{fn}"/><a:cs typeface="{fn}"/>'
+        f'</a:rPr><a:t>{escape(text)}</a:t></a:r>'
+        f'</a:p></p:txBody>'
+    )
+    return xml_shape(
+        shape_id=shape_id,
+        name=name,
+        box_in=box_in,
+        prst="roundRect",
+        radius_in=min(box_in[2], box_in[3]) * 0.5,
+        fill_xml=xml_solid_fill(bg_hex),
+        line_xml=xml_line(border_hex, 0.9) if border_hex else '<a:ln><a:noFill/></a:ln>',
+        effect_xml='<a:effectLst/>',
+        tx_body_xml=tx,
+    )
+
+
+def xml_picture(
+    shape_id: int,
+    name: str,
+    rel_id: str,
+    box_in: Tuple[float, float, float, float],
+    descr: str = "",
+) -> str:
+    x, y, w, h = [in_to_emu(v) for v in box_in]
+    return (
+        f'<p:pic>'
+        f'<p:nvPicPr>'
+        f'<p:cNvPr id="{shape_id}" name="{escape(name)}" descr="{escape(descr)}"/>'
+        f'<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr>'
+        f'<p:nvPr/>'
+        f'</p:nvPicPr>'
+        f'<p:blipFill>'
+        f'<a:blip r:embed="{rel_id}"/>'
+        f'<a:stretch><a:fillRect/></a:stretch>'
+        f'</p:blipFill>'
+        f'<p:spPr>'
+        f'<a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>'
+        f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+        f'</p:spPr>'
+        f'</p:pic>'
+    )
+
+
+def wrap_slide_xml(bg_fill_xml: str, shapes: Sequence[str]) -> str:
+    return (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        f'<p:cSld><p:bg><p:bgPr>{bg_fill_xml}<a:effectLst/></p:bgPr></p:bg><p:spTree>'
+        '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+        '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/>'
+        '<a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
+        f'{"".join(shapes)}'
+        '</p:spTree></p:cSld>'
+        '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>'
+        '</p:sld>'
+    )
+
+
+def write_ooxml_package(
+    output_path: Path,
+    slide_xmls: List[str],
+    slide_rels_xmls: List[str],
+    media_files: Dict[str, bytes],
+    deck_title: str,
+    default_font: str = DEFAULT_FONT,
+) -> None:
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    n = len(slide_xmls)
+    fn = escape(default_font)
+
+    slide_overrides = "".join(
+        f'<Override PartName="/ppt/slides/slide{i}.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'
+        for i in range(1, n + 1)
+    )
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Default Extension="png" ContentType="image/png"/>'
+        '<Default Extension="jpg" ContentType="image/jpeg"/>'
+        '<Default Extension="jpeg" ContentType="image/jpeg"/>'
+        '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>'
+        '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>'
+        '<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>'
+        '<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'
+        '<Override PartName="/ppt/presProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presProps+xml"/>'
+        '<Override PartName="/ppt/viewProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml"/>'
+        '<Override PartName="/ppt/tableStyles.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml"/>'
+        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+        '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'
+        f'{slide_overrides}'
+        '</Types>'
+    )
+
+    root_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
+        '</Relationships>'
+    )
+
+    sld_id_list = "".join(
+        f'<p:sldId id="{255 + i}" r:id="rId{i + 4}"/>' for i in range(1, n + 1)
+    )
+    presentation_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
+        f'<p:sldIdLst>{sld_id_list}</p:sldIdLst>'
+        f'<p:sldSz cx="{SLIDE_W_EMU}" cy="{SLIDE_H_EMU}"/>'
+        '<p:notesSz cx="6858000" cy="9144000"/>'
+        '</p:presentation>'
+    )
+
+    pres_slide_rels = "".join(
+        f'<Relationship Id="rId{i + 4}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide{i}.xml"/>'
+        for i in range(1, n + 1)
+    )
+    presentation_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps" Target="presProps.xml"/>'
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps" Target="viewProps.xml"/>'
+        '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles" Target="tableStyles.xml"/>'
+        f'{pres_slide_rels}'
+        '</Relationships>'
+    )
+
+    slide_master_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        '<p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>'
+        '<p:spTree>'
+        '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+        '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/>'
+        '<a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
+        '</p:spTree></p:cSld>'
+        '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" '
+        'accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>'
+        '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>'
+        '<p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles>'
+        '</p:sldMaster>'
+    )
+    slide_master_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/>'
+        '</Relationships>'
+    )
+    slide_layout_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank" preserve="1">'
+        '<p:cSld name="Blank"><p:spTree>'
+        '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+        '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/>'
+        '<a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
+        '</p:spTree></p:cSld>'
+        '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>'
+        '</p:sldLayout>'
+    )
+    slide_layout_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>'
+        '</Relationships>'
+    )
+    theme_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="KittPptDesignTheme">'
+        '<a:themeElements>'
+        '<a:clrScheme name="KittBlueWhite">'
+        '<a:dk1><a:srgbClr val="0F2A52"/></a:dk1>'
+        '<a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>'
+        '<a:dk2><a:srgbClr val="0B3EA8"/></a:dk2>'
+        '<a:lt2><a:srgbClr val="EEF4FD"/></a:lt2>'
+        '<a:accent1><a:srgbClr val="1D6EF5"/></a:accent1>'
+        '<a:accent2><a:srgbClr val="1554B0"/></a:accent2>'
+        '<a:accent3><a:srgbClr val="F4C486"/></a:accent3>'
+        '<a:accent4><a:srgbClr val="146A45"/></a:accent4>'
+        '<a:accent5><a:srgbClr val="895B11"/></a:accent5>'
+        '<a:accent6><a:srgbClr val="B42335"/></a:accent6>'
+        '<a:hlink><a:srgbClr val="1554B0"/></a:hlink>'
+        '<a:folHlink><a:srgbClr val="3B5B8F"/></a:folHlink>'
+        '</a:clrScheme>'
+        '<a:fontScheme name="KittFonts">'
+        f'<a:majorFont><a:latin typeface="{fn}"/><a:ea typeface="{fn}"/><a:cs typeface="{fn}"/></a:majorFont>'
+        f'<a:minorFont><a:latin typeface="{fn}"/><a:ea typeface="{fn}"/><a:cs typeface="{fn}"/></a:minorFont>'
+        '</a:fontScheme>'
+        '<a:fmtScheme name="KittFmt">'
+        '<a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>'
+        '<a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="28575"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>'
+        '<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>'
+        '<a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst>'
+        '</a:fmtScheme>'
+        '</a:themeElements>'
+        '</a:theme>'
+    )
+
+    pres_props = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentationPr xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>'
+    view_props = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:viewPr xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:normalViewPr/><p:slideViewPr/></p:viewPr>'
+    table_styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>'
+
+    core_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
+        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+        f'<dc:title>{escape(deck_title)}</dc:title>'
+        '<dc:creator>kitt-ppt-design</dc:creator>'
+        f'<dcterms:created xsi:type="dcterms:W3CDTF">{now}</dcterms:created>'
+        f'<dcterms:modified xsi:type="dcterms:W3CDTF">{now}</dcterms:modified>'
+        '</cp:coreProperties>'
+    )
+    app_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/extended-properties">'
+        '<Application>kitt-ppt-design</Application>'
+        f'<Slides>{n}</Slides>'
+        '<PresentationFormat>On-screen Show (16:9)</PresentationFormat>'
+        '</Properties>'
+    )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", content_types)
+        z.writestr("_rels/.rels", root_rels)
+        z.writestr("docProps/core.xml", core_xml)
+        z.writestr("docProps/app.xml", app_xml)
+        z.writestr("ppt/presentation.xml", presentation_xml)
+        z.writestr("ppt/_rels/presentation.xml.rels", presentation_rels)
+        z.writestr("ppt/slideMasters/slideMaster1.xml", slide_master_xml)
+        z.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", slide_master_rels)
+        z.writestr("ppt/slideLayouts/slideLayout1.xml", slide_layout_xml)
+        z.writestr("ppt/slideLayouts/_rels/slideLayout1.xml.rels", slide_layout_rels)
+        z.writestr("ppt/theme/theme1.xml", theme_xml)
+        z.writestr("ppt/presProps.xml", pres_props)
+        z.writestr("ppt/viewProps.xml", view_props)
+        z.writestr("ppt/tableStyles.xml", table_styles)
+        for i, (sxml, rxml) in enumerate(zip(slide_xmls, slide_rels_xmls), start=1):
+            z.writestr(f"ppt/slides/slide{i}.xml", sxml)
+            z.writestr(f"ppt/slides/_rels/slide{i}.xml.rels", rxml)
+        for mpath, mbytes in media_files.items():
+            z.writestr(mpath, mbytes)
