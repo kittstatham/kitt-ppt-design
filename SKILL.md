@@ -1,5 +1,5 @@
 ---
-name: ppt-end-quote-design
+name: kitt-ppt-design
 description: >-
   根据演示主题、核心金句和品牌要求设计并确定性构建 16:9 PPT 结尾金句页（.pptx），融合暖金/深蓝摄影场景、透明书法主标题、可编辑渐变遮罩与双版本交付（书法透明图版 + 全文本可编辑替代版）。内置纯 Python 标准库 + Pillow 零第三方依赖工具链（书法抠图修复、原生 OOXML 构建器、10 项自动体检与 LibreOffice 渲染预览）。
   触发场景：制作 PPT 结尾页、金句收尾页、封底致谢页、发布会/年会/复盘/Workshop 情绪收束页、带书法大字的宽屏摄影结尾页。

@@ -831,7 +831,7 @@ def write_ooxml_package(
         'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
         'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
         f'<dc:title>{escape(deck_title)}</dc:title>'
-        '<dc:creator>ppt-end-quote-design</dc:creator>'
+        '<dc:creator>kitt-ppt-design</dc:creator>'
         f'<dcterms:created xsi:type="dcterms:W3CDTF">{now}</dcterms:created>'
         f'<dcterms:modified xsi:type="dcterms:W3CDTF">{now}</dcterms:modified>'
         '</cp:coreProperties>'
@@ -839,7 +839,7 @@ def write_ooxml_package(
     app_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
-        '<Application>ppt-end-quote-design</Application>'
+        '<Application>kitt-ppt-design</Application>'
         f'<Slides>{n}</Slides>'
         '<PresentationFormat>On-screen Show (16:9)</PresentationFormat>'
         '</Properties>'

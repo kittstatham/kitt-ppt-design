@@ -1,6 +1,6 @@
 <div align="center">
 
-# ppt-end-quote-design
+# kitt-ppt-design
 
 **给 AI 用的 PPT 结尾金句页设计 Skill：内置 5 种构图与零依赖 OOXML 工具链，输出书法透明图版与全文本可编辑 PPTX，开箱即用。**
 
@@ -87,7 +87,7 @@ flowchart LR
 
 ```text
 请帮我安装 Skill：
-https://github.com/kittstatham/ppt-end-quote-design
+https://github.com/kittstatham/kitt-ppt-design
 装好后用它帮我做一页 AI 实战分享的
 结尾金句页，主句「善用 AI，让想法真正发生」，
 暖金摄影风，交付双版本可编辑 PPTX。
@@ -96,7 +96,7 @@ https://github.com/kittstatham/ppt-end-quote-design
 **日常使用：按汇报主题定制结尾页**
 
 ```text
-用 ppt-end-quote-design 帮我做一页
+用 kitt-ppt-design 帮我做一页
 年度复盘的 PPT 结尾金句页，
 金句是「心有所向，行而不辍」，
 辅助句「向着更远的光，继续出发」，
@@ -106,7 +106,7 @@ https://github.com/kittstatham/ppt-end-quote-design
 **日常使用：替换已有背景图并自动压暗保可读**
 
 ```text
-用 ppt-end-quote-design 把我提供的
+用 kitt-ppt-design 把我提供的
 这张团队合照做成 16:9 结尾致谢页，
 用 bottom-band 沉底构图，
 背景偏亮时自动加可编辑渐变遮罩，
@@ -118,7 +118,7 @@ https://github.com/kittstatham/ppt-end-quote-design
 ## 目录结构
 
 ```text
-ppt-end-quote-design/
+kitt-ppt-design/
 ├── SKILL.md                           # Skill 主入口：工作流、硬规则与体检门禁
 ├── DESIGN.md                          # 机读设计契约：色板、字阶、构图与底线
 ├── README.md

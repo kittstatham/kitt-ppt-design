@@ -1,7 +1,7 @@
 # DESIGN.md — PPT 结尾金句页设计契约 (v2.0)
 
 ## 1. Design Identity
-- **Name**: `ppt-end-quote-design`
+- **Name**: `kitt-ppt-design`
 - **Canvas**: 16:9 Widescreen (`13.333 × 7.500 in` / `12192000 × 6858000 EMU`, `1920 × 1080 px` reference)
 - **Visual Principle**: 大场景真实摄影纵深 + 清晰暗部负空间 + 高辨识度书法主视觉 + 克制紧凑的辅助收束句。拒绝满屏贴字、拒绝生硬半透明色块、拒绝封面化栏目标签堆叠。
 
