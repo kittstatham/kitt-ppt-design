@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Safe in-place slide restyling tool for existing enterprise PPTX files (v3.0.2, stdlib + Pillow only).
+"""Safe in-place slide restyling tool for existing enterprise PPTX files (v3.0.3, stdlib + Pillow only).
 
 Hardened guarantees:
   - Atomic temp-file write + os.replace (safe even when original and output point to the same file).
-  - Refuses zero-content replacement (never wipes a slide body if generated module has 0 shapes).
+  - Refuses replacement without injectable shapes and non-blank business text.
   - Preserves original canvas dimensions, ALL masters/layouts/themes, untouched slides, and named shapes.
   - Allocates new shape IDs strictly above the pre-deletion maximum ID (never collides with p:timing).
   - Scales geometry AND typography/line-widths/shadows proportionally for enterprise canvases (e.g. 20x11.25).
@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
@@ -60,6 +61,10 @@ def get_ordered_slide_paths(z: zipfile.ZipFile) -> List[str]:
 
 def get_box(elem: ET.Element) -> Optional[Tuple[int, int, int, int]]:
     xfrm = elem.find("p:spPr/a:xfrm", NS)
+    if xfrm is None:
+        xfrm = elem.find("p:grpSpPr/a:xfrm", NS)
+    if xfrm is None:
+        xfrm = elem.find("p:xfrm", NS)
     if xfrm is None:
         return None
     off = xfrm.find("a:off", NS)
@@ -164,6 +169,7 @@ def restyle_slide(
                 gen_tree = gen_slide_root.find("p:cSld/p:spTree", NS)
                 header_names = {"页眉标签", "页面主标题", "页码", "页面导语", "页眉分割线"}
                 to_inject: List[ET.Element] = []
+                has_business_text = False
                 for child in list(gen_tree):
                     tag = child.tag.split("}")[-1]
                     if tag in ("nvGrpSpPr", "grpSpPr"):
@@ -178,11 +184,16 @@ def restyle_slide(
                             "image media merging is not supported in restyle mode."
                         )
                     to_inject.append(child)
+                    # A generated header or page number alone cannot replace the slide body.
+                    if name not in header_names and any((t.text or "").strip() for t in child.iterfind(".//a:t", NS)):
+                        has_business_text = True
 
                 if not to_inject:
                     raise ValueError(
                         "Generated replacement module produced 0 injectable shapes; refusing to wipe original slide."
                     )
+                if not has_business_text:
+                    raise ValueError("No non-empty business text in replacement module; refusing to wipe original slide.")
 
                 # Parse target slide; capture pre-deletion max ID so deleted animation IDs are never reused
                 orig_slide_root = ET.fromstring(z_orig.read(target_slide_path))
@@ -239,6 +250,11 @@ def restyle_slide(
                         y_shift = safe_top - gen_min_y
                         if gen_span > avail:
                             y_compress = avail / gen_span
+                            if y_compress < 0.72:
+                                raise ValueError(
+                                    f"Insufficient vertical space for injected content (y_compress={y_compress} < 0.72). "
+                                    "Reduce the preserved area or simplify the module content."
+                                )
 
                 for child in to_inject:
                     scale_and_refit_shape(child, sx, sy, y_shift_emu=y_shift, y_origin_emu=y_origin, y_compress=y_compress)
@@ -258,6 +274,7 @@ def restyle_slide(
                             z_out.writestr(info, z_orig.read(info.filename))
 
             # Atomic move after original ZIP handle is closed
+            shutil.copymode(orig_pptx, staged_path)
             os.replace(staged_path, output_pptx)
         except Exception:
             if staged_path.exists():

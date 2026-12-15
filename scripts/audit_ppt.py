@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hardened 12+ point OOXML, Blue-White hygiene, calligraphy & restyling QA gate (v3.0.1).
+"""Hardened 12+ point OOXML, Blue-White hygiene, calligraphy & restyling QA gate (v3.0.3).
 
 Uses only Python stdlib + Pillow (and optional `soffice` for multi-slide PNG preview rendering).
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -17,7 +18,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from PIL import Image
 
@@ -114,6 +115,14 @@ def extract_all_shapes_xml(pptx_path: Path) -> Dict[Tuple[int, str, str, str], s
     return result
 
 
+def protected_parts(z: zipfile.ZipFile) -> Set[str]:
+    return {
+        part for part in z.namelist()
+        if part.startswith(("ppt/slideMasters/", "ppt/slideLayouts/", "ppt/theme/"))
+        and part.endswith((".xml", ".rels"))
+    }
+
+
 def extract_fill_colors(container: Optional[ET.Element], base_rgb: Tuple[int, int, int] = (247, 250, 253)) -> List[Tuple[int, int, int]]:
     """Extract representative solid or gradient stop RGB colors from a fill parent (spPr or bgPr)."""
     if container is None:
@@ -207,14 +216,6 @@ def audit_pptx(
                 warnings.append(f"[{key}] {detail}")
             else:
                 errors.append(f"[{key}] {detail}")
-
-    # Enforce paired preservation arguments
-    if bool(preserve_from) != bool(preserve_names):
-        record(
-            "preserve-region-xml",
-            False,
-            "--preserve-from and --preserve-names must be supplied together",
-        )
 
     file_bytes = pptx_path.stat().st_size
     spec = json.loads(spec_path.read_text(encoding="utf-8")) if spec_path else None
@@ -371,23 +372,25 @@ def audit_pptx(
                     if tag == "sp" and box is not None:
                         sp_pr = child.find("p:spPr", NS)
                         gfill = sp_pr.find("a:gradFill", NS) if sp_pr is not None else None
-                        if gfill is not None and (box[2] >= cx * 0.55 and box[3] >= cy * 0.50):
-                            gs = gfill.find("a:gsLst/a:gs", NS)
-                            if gs is not None:
-                                srgb = gs.find("a:srgbClr", NS)
-                                if srgb is not None:
-                                    aval = srgb.find("a:alpha", NS)
-                                    alpha_f = int(aval.attrib["val"]) / 100000.0 if aval is not None else 1.0
-                                    scrim_info = (box, hex_to_rgb(srgb.attrib["val"]), alpha_f)
-                        # Record surface color for blue-white contrast checks
-                        base_col = slide_bg_colors[0]
-                        for sbox, scols in reversed(surface_layers):
-                            if box_contains_center(sbox, box):
-                                base_col = scols[0]
-                                break
-                        fill_cols = extract_fill_colors(sp_pr, base_col)
-                        if fill_cols:
-                            surface_layers.append((box, fill_cols))
+                        # Composite translucent photo scrims with sampled pixels, never with the slide fill.
+                        scrim_color = None
+                        if bg_img is not None and gfill is not None and box[2] >= cx * 0.55 and box[3] >= cy * 0.50:
+                            alphas = gfill.iterfind("a:gsLst/a:gs/a:srgbClr/a:alpha", NS)
+                            if any(int(a.attrib["val"]) < 100000 for a in alphas):
+                                scrim_color = gfill.find("a:gsLst/a:gs/a:srgbClr", NS)
+                        if scrim_color is not None:
+                            aval = scrim_color.find("a:alpha", NS)
+                            alpha_f = int(aval.attrib["val"]) / 100000.0 if aval is not None else 1.0
+                            scrim_info = (box, hex_to_rgb(scrim_color.attrib["val"]), alpha_f)
+                        else:
+                            base_col = slide_bg_colors[0]
+                            for sbox, scols in reversed(surface_layers):
+                                if box_contains_center(sbox, box):
+                                    base_col = scols[0]
+                                    break
+                            fill_cols = extract_fill_colors(sp_pr, base_col)
+                            if fill_cols:
+                                surface_layers.append((box, fill_cols))
 
                     # Collect text runs and dynamic fields (a:r and a:fld) across textboxes and tables
                     text_nodes = child.findall(".//a:r", NS) + child.findall(".//a:fld", NS)
@@ -507,7 +510,13 @@ def audit_pptx(
         )
 
     # Hardened preserved-region + master/canvas preservation check
-    if preserve_from is not None and preserve_names:
+    if preserve_from is not None and not os.path.isfile(preserve_from):
+        record("preserve-region-xml", False, "--preserve-from must point to an existing PPTX file.")
+    elif preserve_from is not None and os.path.samefile(preserve_from, pptx_path):
+        record("preserve-region-xml", False, "--preserve-from points to the same file. Cannot compare a PPTX with itself.")
+    elif bool(preserve_from) != bool(preserve_names):
+        record("preserve-region-xml", False, "--preserve-from and --preserve-names must be supplied together")
+    elif preserve_from is not None and preserve_names:
         orig_map = extract_all_shapes_xml(preserve_from)
         new_map = extract_all_shapes_xml(pptx_path)
         matched_counts: Dict[str, int] = {n: 0 for n in preserve_names}
@@ -530,11 +539,13 @@ def audit_pptx(
             if p_orig is not None and p_new is not None:
                 if (p_orig.attrib.get("cx"), p_orig.attrib.get("cy")) != (p_new.attrib.get("cx"), p_new.attrib.get("cy")):
                     master_diffs.append("canvas size changed")
-            # Verify ALL slideMasters, slideLayouts and themes remain identical
-            for part in z_orig.namelist():
-                if part.startswith(("ppt/slideMasters/", "ppt/slideLayouts/", "ppt/theme/")) and part.endswith(".xml"):
-                    if part not in z_new.namelist() or z_orig.read(part) != z_new.read(part):
-                        master_diffs.append(f"{part} modified")
+            orig_parts = protected_parts(z_orig)
+            new_parts = protected_parts(z_new)
+            master_diffs.extend(f"{part} removed" for part in sorted(orig_parts - new_parts))
+            master_diffs.extend(f"{part} added" for part in sorted(new_parts - orig_parts))
+            for part in sorted(orig_parts & new_parts):
+                if z_orig.read(part) != z_new.read(part):
+                    master_diffs.append(f"{part} modified")
 
         ok_pres = (not unmatched) and (not diffs) and (not master_diffs)
         msg_parts = []
