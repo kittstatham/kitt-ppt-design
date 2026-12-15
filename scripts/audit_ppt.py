@@ -331,7 +331,7 @@ def audit_pptx(
                     target = rel_map.get(rid, "") if rid else ""
                     media_zip_path = target.replace("../", "ppt/") if target.startswith("../") else target
                     is_bg = box[2] >= cx * 0.95 and box[3] >= cy * 0.95
-                    is_calligraphy = name.startswith("书法") or (spec_has_calli and not is_bg)
+                    is_calligraphy = name.startswith("书法")
 
                     if media_zip_path in z.namelist():
                         im = Image.open(io.BytesIO(z.read(media_zip_path)))
@@ -432,9 +432,16 @@ def audit_pptx(
                                     continue
                                 txt_rgb = hex_to_rgb(srgb.attrib["val"])
                                 sz = int(eff_rpr.attrib.get("sz", "1400")) / 100.0 if eff_rpr is not None else 14.0
-                                min_req = 3.0 if sz >= 18.0 else 4.5
+                                min_req = 3.0 if sz >= 36.0 else 4.5
 
-                                if bg_img is not None:
+                                # Prefer topmost enclosing card/surface fill if present (even on photo slides)
+                                enclosing_surface: Optional[List[Tuple[int, int, int]]] = None
+                                for sbox, scols in reversed(surface_layers):
+                                    if box_contains_center(sbox, box):
+                                        enclosing_surface = scols
+                                        break
+
+                                if bg_img is not None and enclosing_surface is None:
                                     w, h = bg_img.size
                                     x0 = max(0, min(w - 1, int(round((box[0] / cx) * w))))
                                     y0 = max(0, min(h - 1, int(round((box[1] / cy) * h))))
@@ -451,12 +458,7 @@ def audit_pptx(
                                     if avg_cr < min_req:
                                         contrast_issues.append(f"{loc} avg={avg_cr:.2f}(<{min_req})")
                                 else:
-                                    # Vector Blue-White slide: find topmost surface behind this textbox
-                                    bg_candidates = slide_bg_colors
-                                    for sbox, scols in reversed(surface_layers):
-                                        if box_contains_center(sbox, box):
-                                            bg_candidates = scols
-                                            break
+                                    bg_candidates = enclosing_surface if enclosing_surface is not None else slide_bg_colors
                                     worst_cr = min(contrast_ratio(bg_c, txt_rgb) for bg_c in bg_candidates)
                                     measured_runs += 1
                                     if worst_cr < min_req:
@@ -528,9 +530,10 @@ def audit_pptx(
             if p_orig is not None and p_new is not None:
                 if (p_orig.attrib.get("cx"), p_orig.attrib.get("cy")) != (p_new.attrib.get("cx"), p_new.attrib.get("cy")):
                     master_diffs.append("canvas size changed")
-            for part in ("ppt/slideMasters/slideMaster1.xml", "ppt/theme/theme1.xml"):
-                if part in z_orig.namelist() and z_orig.read(part) != z_new.read(part) if part in z_new.namelist() else True:
-                    if part in z_orig.namelist():
+            # Verify ALL slideMasters, slideLayouts and themes remain identical
+            for part in z_orig.namelist():
+                if part.startswith(("ppt/slideMasters/", "ppt/slideLayouts/", "ppt/theme/")) and part.endswith(".xml"):
+                    if part not in z_new.namelist() or z_orig.read(part) != z_new.read(part):
                         master_diffs.append(f"{part} modified")
 
         ok_pres = (not unmatched) and (not diffs) and (not master_diffs)

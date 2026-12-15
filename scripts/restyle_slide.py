@@ -1,27 +1,26 @@
 #!/usr/bin/env python3
-"""In-place slide restyling tool for existing enterprise PPTX files (stdlib + Pillow only).
+"""Safe in-place slide restyling tool for existing enterprise PPTX files (v3.0.2, stdlib + Pillow only).
 
-Preserves:
-  - Original canvas dimensions (e.g. 13.333x7.5 or enterprise 20x11.25).
-  - Enterprise slideMasters, slideLayouts, theme, relationships, and all untouched slides.
-  - User-specified preserved shapes (e.g., top title, subtitle, dynamic Slide Number Placeholder)
-    kept byte-for-byte intact inside the target slide's XML.
-
-Injects:
-  - Newly generated Blue-White native OOXML shapes from a single-slide JSON spec, scaled to
-    the host presentation's canvas dimensions and placed below the preserved region.
+Hardened guarantees:
+  - Atomic temp-file write + os.replace (safe even when original and output point to the same file).
+  - Refuses zero-content replacement (never wipes a slide body if generated module has 0 shapes).
+  - Preserves original canvas dimensions, ALL masters/layouts/themes, untouched slides, and named shapes.
+  - Allocates new shape IDs strictly above the pre-deletion maximum ID (never collides with p:timing).
+  - Scales geometry AND typography/line-widths/shadows proportionally for enterprise canvases (e.g. 20x11.25).
+  - Measures preserved header/footer bounds and shifts/fits injected shapes to avoid occluding preserved regions.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from build_ppt import build_deck
 from ooxml_core import SLIDE_H_EMU, SLIDE_W_EMU, assert_valid_xml
@@ -48,24 +47,70 @@ def get_ordered_slide_paths(z: zipfile.ZipFile) -> List[str]:
         for sld_id in sld_id_lst.findall("p:sldId", NS):
             rid = sld_id.attrib.get(f"{{{NS['r']}}}id")
             target = rel_map.get(rid, "")
-            if target:
-                norm = target.lstrip("/")
-                if not norm.startswith("ppt/"):
-                    norm = f"ppt/{norm}"
-                ordered.append(norm)
+            if not target:
+                raise ValueError(f"Broken slide relationship in presentation.xml: rId={rid!r}")
+            norm = target.lstrip("/")
+            if not norm.startswith("ppt/"):
+                norm = f"ppt/{norm}"
+            if norm not in z.namelist():
+                raise ValueError(f"Slide part missing from package: {norm}")
+            ordered.append(norm)
     return ordered
 
 
-def scale_shape_xfrm(elem: ET.Element, sx: float, sy: float) -> None:
+def get_box(elem: ET.Element) -> Optional[Tuple[int, int, int, int]]:
+    xfrm = elem.find("p:spPr/a:xfrm", NS)
+    if xfrm is None:
+        return None
+    off = xfrm.find("a:off", NS)
+    ext = xfrm.find("a:ext", NS)
+    if off is None or ext is None:
+        return None
+    return int(off.attrib["x"]), int(off.attrib["y"]), int(ext.attrib["cx"]), int(ext.attrib["cy"])
+
+
+def scale_and_refit_shape(
+    elem: ET.Element,
+    sx: float,
+    sy: float,
+    y_shift_emu: int = 0,
+    y_origin_emu: int = 0,
+    y_compress: float = 1.0,
+) -> None:
+    uniform_s = min(sx, sy)
     for xfrm in elem.findall(".//a:xfrm", NS):
         off = xfrm.find("a:off", NS)
         ext = xfrm.find("a:ext", NS)
         if off is not None:
-            off.attrib["x"] = str(int(round(int(off.attrib["x"]) * sx)))
-            off.attrib["y"] = str(int(round(int(off.attrib["y"]) * sy)))
+            nx = int(round(int(off.attrib["x"]) * sx))
+            ny = int(round(int(off.attrib["y"]) * sy))
+            if y_compress != 1.0 or y_shift_emu != 0:
+                ny = y_origin_emu + y_shift_emu + int(round((ny - y_origin_emu) * y_compress))
+            off.attrib["x"] = str(nx)
+            off.attrib["y"] = str(ny)
         if ext is not None:
-            ext.attrib["cx"] = str(int(round(int(ext.attrib["cx"]) * sx)))
-            ext.attrib["cy"] = str(int(round(int(ext.attrib["cy"]) * sy)))
+            ncx = int(round(int(ext.attrib["cx"]) * sx))
+            ncy = int(round(int(ext.attrib["cy"]) * sy * y_compress))
+            ext.attrib["cx"] = str(ncx)
+            ext.attrib["cy"] = str(max(1, ncy))
+
+    if abs(uniform_s - 1.0) > 1e-4:
+        for rpr in elem.findall(".//a:rPr", NS) + elem.findall(".//a:defRPr", NS):
+            if "sz" in rpr.attrib:
+                rpr.attrib["sz"] = str(max(600, int(round(int(rpr.attrib["sz"]) * uniform_s))))
+            if "spc" in rpr.attrib:
+                rpr.attrib["spc"] = str(int(round(int(rpr.attrib["spc"]) * uniform_s)))
+        for ln in elem.findall(".//a:ln", NS):
+            if "w" in ln.attrib:
+                ln.attrib["w"] = str(max(3175, int(round(int(ln.attrib["w"]) * uniform_s))))
+        for shdw in elem.findall(".//a:outerShdw", NS):
+            for attr in ("blurRad", "dist"):
+                if attr in shdw.attrib:
+                    shdw.attrib[attr] = str(int(round(int(shdw.attrib[attr]) * uniform_s)))
+        for bp in elem.findall(".//a:bodyPr", NS):
+            for attr in ("lIns", "tIns", "rIns", "bIns"):
+                if attr in bp.attrib:
+                    bp.attrib[attr] = str(int(round(int(bp.attrib[attr]) * uniform_s)))
 
 
 def collect_max_shape_id(sp_tree: ET.Element) -> int:
@@ -90,86 +135,134 @@ def restyle_slide(
     if "slides" not in spec or len(spec["slides"]) != 1:
         raise ValueError("Restyle spec must contain exactly 1 slide entry in 'slides'")
 
+    output_pptx.parent.mkdir(parents=True, exist_ok=True)
+
     with tempfile.TemporaryDirectory(prefix="kitt_restyle_") as tmp:
         gen_pptx = Path(tmp) / "generated.pptx"
         build_deck(spec, spec_path.parent.resolve(), gen_pptx)
 
-        with zipfile.ZipFile(orig_pptx, "r") as z_orig, zipfile.ZipFile(gen_pptx, "r") as z_gen:
-            ordered = get_ordered_slide_paths(z_orig)
-            if slide_no_1based < 1 or slide_no_1based > len(ordered):
-                raise ValueError(f"Slide {slide_no_1based} out of range (1..{len(ordered)})")
-            target_slide_path = ordered[slide_no_1based - 1]
+        # Build complete package into a staged file inside output directory for atomic replacement
+        fd, staged_name = tempfile.mkstemp(prefix=".restyle_tmp_", suffix=".pptx", dir=str(output_pptx.parent))
+        os.close(fd)
+        staged_path = Path(staged_name)
+        try:
+            with zipfile.ZipFile(orig_pptx, "r") as z_orig, zipfile.ZipFile(gen_pptx, "r") as z_gen:
+                ordered = get_ordered_slide_paths(z_orig)
+                if slide_no_1based < 1 or slide_no_1based > len(ordered):
+                    raise ValueError(f"Slide {slide_no_1based} out of range (1..{len(ordered)})")
+                target_slide_path = ordered[slide_no_1based - 1]
 
-            # Read original canvas size
-            pres_orig = ET.fromstring(z_orig.read("ppt/presentation.xml"))
-            sld_sz = pres_orig.find("p:sldSz", NS)
-            orig_cx = int(sld_sz.attrib["cx"]) if sld_sz is not None else SLIDE_W_EMU
-            orig_cy = int(sld_sz.attrib["cy"]) if sld_sz is not None else SLIDE_H_EMU
-            sx = orig_cx / SLIDE_W_EMU
-            sy = orig_cy / SLIDE_H_EMU
+                pres_orig = ET.fromstring(z_orig.read("ppt/presentation.xml"))
+                sld_sz = pres_orig.find("p:sldSz", NS)
+                orig_cx = int(sld_sz.attrib["cx"]) if sld_sz is not None else SLIDE_W_EMU
+                orig_cy = int(sld_sz.attrib["cy"]) if sld_sz is not None else SLIDE_H_EMU
+                sx = orig_cx / SLIDE_W_EMU
+                sy = orig_cy / SLIDE_H_EMU
 
-            # Parse target slide and keep ONLY preserved shapes
-            orig_slide_root = ET.fromstring(z_orig.read(target_slide_path))
-            orig_tree = orig_slide_root.find("p:cSld/p:spTree", NS)
-            if orig_tree is None:
-                raise ValueError(f"Missing p:spTree in {target_slide_path}")
+                # Collect generated shapes FIRST and verify non-empty before modifying original tree
+                gen_slide_root = ET.fromstring(z_gen.read("ppt/slides/slide1.xml"))
+                gen_tree = gen_slide_root.find("p:cSld/p:spTree", NS)
+                header_names = {"页眉标签", "页面主标题", "页码", "页面导语", "页眉分割线"}
+                to_inject: List[ET.Element] = []
+                for child in list(gen_tree):
+                    tag = child.tag.split("}")[-1]
+                    if tag in ("nvGrpSpPr", "grpSpPr"):
+                        continue
+                    nv = child.find(f"p:nv{tag[0].upper() + tag[1:]}Pr/p:cNvPr", NS)
+                    name = nv.attrib.get("name", "") if nv is not None else ""
+                    if skip_generated_header and preserve_names and name in header_names:
+                        continue
+                    if tag == "pic":
+                        raise ValueError(
+                            "restyle_slide.py currently injects native vector/text Blue-White modules; "
+                            "image media merging is not supported in restyle mode."
+                        )
+                    to_inject.append(child)
 
-            kept_names: List[str] = []
-            for child in list(orig_tree):
-                tag = child.tag.split("}")[-1]
-                if tag in ("nvGrpSpPr", "grpSpPr"):
-                    continue
-                nv = child.find(f"p:nv{tag[0].upper() + tag[1:]}Pr/p:cNvPr", NS)
-                name = nv.attrib.get("name", "") if nv is not None else ""
-                if name in preserve_names:
-                    kept_names.append(name)
-                else:
-                    orig_tree.remove(child)
-
-            missing = sorted(preserve_names - set(kept_names))
-            if missing:
-                raise ValueError(
-                    f"Preserve names not found on slide {slide_no_1based} ({target_slide_path}): {missing}"
-                )
-
-            # Extract newly generated shapes and scale to original canvas
-            gen_slide_root = ET.fromstring(z_gen.read("ppt/slides/slide1.xml"))
-            gen_tree = gen_slide_root.find("p:cSld/p:spTree", NS)
-            next_id = collect_max_shape_id(orig_tree) + 1
-            header_names = {"页眉标签", "页面主标题", "页码", "页面导语", "页眉分割线"}
-            injected_count = 0
-
-            for child in list(gen_tree):
-                tag = child.tag.split("}")[-1]
-                if tag in ("nvGrpSpPr", "grpSpPr"):
-                    continue
-                nv = child.find(f"p:nv{tag[0].upper() + tag[1:]}Pr/p:cNvPr", NS)
-                name = nv.attrib.get("name", "") if nv is not None else ""
-                if skip_generated_header and preserve_names and name in header_names:
-                    continue
-                if tag == "pic":
+                if not to_inject:
                     raise ValueError(
-                        "restyle_slide.py currently injects native vector/text Blue-White modules; "
-                        "image media merging is not supported in restyle mode."
+                        "Generated replacement module produced 0 injectable shapes; refusing to wipe original slide."
                     )
-                if abs(sx - 1.0) > 1e-4 or abs(sy - 1.0) > 1e-4:
-                    scale_shape_xfrm(child, sx, sy)
-                for cnv in child.findall(".//p:cNvPr", NS):
-                    cnv.attrib["id"] = str(next_id)
-                    next_id += 1
-                orig_tree.append(child)
-                injected_count += 1
 
-            new_slide_bytes = ET.tostring(orig_slide_root, encoding="utf-8", xml_declaration=True)
-            assert_valid_xml(target_slide_path, new_slide_bytes.decode("utf-8"))
+                # Parse target slide; capture pre-deletion max ID so deleted animation IDs are never reused
+                orig_slide_root = ET.fromstring(z_orig.read(target_slide_path))
+                orig_tree = orig_slide_root.find("p:cSld/p:spTree", NS)
+                if orig_tree is None:
+                    raise ValueError(f"Missing p:spTree in {target_slide_path}")
 
-            output_pptx.parent.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(output_pptx, "w", compression=zipfile.ZIP_DEFLATED) as z_out:
-                for info in z_orig.infolist():
-                    if info.filename == target_slide_path:
-                        z_out.writestr(info, new_slide_bytes)
+                next_id = collect_max_shape_id(orig_tree) + 1
+                kept_names: List[str] = []
+                preserved_top_bottom = 0
+                preserved_footer_top = orig_cy
+
+                for child in list(orig_tree):
+                    tag = child.tag.split("}")[-1]
+                    if tag in ("nvGrpSpPr", "grpSpPr"):
+                        continue
+                    nv = child.find(f"p:nv{tag[0].upper() + tag[1:]}Pr/p:cNvPr", NS)
+                    name = nv.attrib.get("name", "") if nv is not None else ""
+                    if name in preserve_names:
+                        kept_names.append(name)
+                        box = get_box(child)
+                        if box is not None:
+                            if box[1] < int(orig_cy * 0.50):
+                                preserved_top_bottom = max(preserved_top_bottom, box[1] + box[3])
+                            elif box[1] > int(orig_cy * 0.72):
+                                preserved_footer_top = min(preserved_footer_top, box[1])
                     else:
-                        z_out.writestr(info, z_orig.read(info.filename))
+                        orig_tree.remove(child)
+
+                missing = sorted(preserve_names - set(kept_names))
+                if missing:
+                    raise ValueError(
+                        f"Preserve names not found on slide {slide_no_1based} ({target_slide_path}): {missing}"
+                    )
+
+                # Compute safe vertical zone to avoid occluding preserved header/footer
+                inj_boxes = [get_box(el) for el in to_inject]
+                valid_boxes = [b for b in inj_boxes if b is not None]
+                y_shift = 0
+                y_origin = 0
+                y_compress = 1.0
+                if valid_boxes and (preserved_top_bottom > 0 or preserved_footer_top < orig_cy):
+                    gen_min_y = int(round(min(b[1] for b in valid_boxes) * sy))
+                    gen_max_y = int(round(max(b[1] + b[3] for b in valid_boxes) * sy))
+                    gen_span = max(1, gen_max_y - gen_min_y)
+                    pad = int(round(orig_cy * 0.02))
+                    safe_top = max(gen_min_y, preserved_top_bottom + pad) if preserved_top_bottom > 0 else gen_min_y
+                    safe_bottom = min(int(round(orig_cy * 0.94)), preserved_footer_top - pad)
+                    avail = safe_bottom - safe_top
+                    if avail <= 0:
+                        raise ValueError("Preserved header and footer leave no vertical space for injected content.")
+                    if safe_top > gen_min_y or (safe_top + gen_span) > safe_bottom:
+                        y_origin = gen_min_y
+                        y_shift = safe_top - gen_min_y
+                        if gen_span > avail:
+                            y_compress = avail / gen_span
+
+                for child in to_inject:
+                    scale_and_refit_shape(child, sx, sy, y_shift_emu=y_shift, y_origin_emu=y_origin, y_compress=y_compress)
+                    for cnv in child.findall(".//p:cNvPr", NS):
+                        cnv.attrib["id"] = str(next_id)
+                        next_id += 1
+                    orig_tree.append(child)
+
+                new_slide_bytes = ET.tostring(orig_slide_root, encoding="utf-8", xml_declaration=True)
+                assert_valid_xml(target_slide_path, new_slide_bytes.decode("utf-8"))
+
+                with zipfile.ZipFile(staged_path, "w", compression=zipfile.ZIP_DEFLATED) as z_out:
+                    for info in z_orig.infolist():
+                        if info.filename == target_slide_path:
+                            z_out.writestr(info, new_slide_bytes)
+                        else:
+                            z_out.writestr(info, z_orig.read(info.filename))
+
+            # Atomic move after original ZIP handle is closed
+            os.replace(staged_path, output_pptx)
+        except Exception:
+            if staged_path.exists():
+                staged_path.unlink()
+            raise
 
     return {
         "original": str(orig_pptx),
@@ -178,29 +271,21 @@ def restyle_slide(
         "slide_part": target_slide_path,
         "canvas_emu": [orig_cx, orig_cy],
         "preserved_shapes_kept": kept_names,
-        "injected_shapes": injected_count,
+        "injected_shapes": len(to_inject),
+        "vertical_refit": {"shift_emu": y_shift, "compress": round(y_compress, 3)},
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Restyle a specific slide inside an existing PPTX while preserving master & named regions."
+        description="Safe in-place slide restyling inside an existing PPTX while preserving master & named regions."
     )
     parser.add_argument("original", type=Path, help="Original enterprise PPTX path")
     parser.add_argument("spec", type=Path, help="Single-slide JSON spec for the new Blue-White module")
-    parser.add_argument("output", type=Path, help="Output restyled PPTX path")
+    parser.add_argument("output", type=Path, help="Output restyled PPTX path (may equal original)")
     parser.add_argument("--slide", type=int, required=True, help="1-based presentation slide index to restyle")
-    parser.add_argument(
-        "--preserve-names",
-        type=str,
-        default="",
-        help="Comma-separated exact shape names on that slide to keep untouched",
-    )
-    parser.add_argument(
-        "--keep-generated-header",
-        action="store_true",
-        help="Also inject the generated slide header even when preserve names are specified",
-    )
+    parser.add_argument("--preserve-names", type=str, default="", help="Comma-separated exact shape names to preserve")
+    parser.add_argument("--keep-generated-header", action="store_true", help="Keep generated slide header too")
     args = parser.parse_args()
 
     p_names = {x.strip() for x in args.preserve_names.split(",") if x.strip()}

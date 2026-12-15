@@ -157,32 +157,38 @@ class ShapeSeq:
 
 def validate_slide_capacity(slide_idx: int, stype: str, slide: Dict[str, Any]) -> None:
     """Reject oversized arrays or mismatched matrix dimensions instead of silently truncating content."""
-    def check_max(field: str, items: Any, limit: int) -> None:
+    def check_bounds(field: str, items: Any, min_len: int, max_len: int) -> None:
         if items is None:
-            return
+            items = []
         if not isinstance(items, list):
             raise ValueError(f"Slide {slide_idx} ({stype}): '{field}' must be a list")
-        if len(items) > limit:
+        if len(items) < min_len:
+            raise ValueError(f"Slide {slide_idx} ({stype}): '{field}' must contain at least {min_len} item(s).")
+        if len(items) > max_len:
             raise ValueError(
-                f"Slide {slide_idx} ({stype}): '{field}' has {len(items)} items (max {limit}). "
+                f"Slide {slide_idx} ({stype}): '{field}' has {len(items)} items (max {max_len}). "
                 "Split into multiple slides instead of truncating content."
             )
 
     if stype == "agenda":
-        check_max("items", slide.get("items", []), 4)
+        check_bounds("items", slide.get("items", []), 1, 4)
     elif stype == "kpi-cards":
-        check_max("kpis", slide.get("kpis", []), 4)
-        check_max("points", slide.get("points", []), 3)
+        kpis = slide.get("kpis", [])
+        points = slide.get("points", [])
+        check_bounds("kpis", kpis, 0, 4)
+        check_bounds("points", points, 0, 3)
+        if not kpis and not points:
+            raise ValueError(f"Slide {slide_idx} (kpi-cards): must provide at least one item in 'kpis' or 'points'.")
     elif stype == "compare-columns":
         cols = slide.get("columns", [])
-        check_max("columns", cols, 3)
+        check_bounds("columns", cols, 1, 3)
         for ci, col in enumerate(cols, start=1):
-            check_max(f"columns[{ci}].cards", col.get("cards", []), 4)
+            check_bounds(f"columns[{ci}].cards", col.get("cards", []), 1, 4)
     elif stype == "role-matrix":
         cols = slide.get("columns", [])
         rows = slide.get("rows", [])
-        check_max("columns", cols, 3)
-        check_max("rows", rows, 4)
+        check_bounds("columns", cols, 1, 3)
+        check_bounds("rows", rows, 1, 4)
         for ri, row in enumerate(rows, start=1):
             cells = row.get("cells", [])
             if len(cells) > len(cols):
@@ -191,9 +197,9 @@ def validate_slide_capacity(slide_idx: int, stype: str, slide: Dict[str, Any]) -
                     f"but only {len(cols)} columns are declared."
                 )
     elif stype == "timeline":
-        check_max("steps", slide.get("steps", []), 5)
+        check_bounds("steps", slide.get("steps", []), 1, 5)
     elif stype == "summary":
-        check_max("actions", slide.get("actions", []), 3)
+        check_bounds("actions", slide.get("actions", []), 1, 3)
 
 
 def add_standard_header(

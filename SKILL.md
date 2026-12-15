@@ -8,7 +8,7 @@ description: >-
   触发场景：制作整套或单页蓝白汇报 PPT、一页纸架构/方案对照 PPT、既有企业 PPT 局部美化、制作带书法大字的宽屏摄影结尾金句页。
   不触发场景：仅需 HTML 网页报告（改用 kitt-blue-design）、仅需技术拓扑图（改用 kitt-diagram-design）或纯文字大纲。
 metadata:
-  version: "3.0.1"
+  version: "3.0.2"
 ---
 
 # Kitt PPT Design · 完整蓝白汇报与书法收尾 PPT 技能 (v3.0)

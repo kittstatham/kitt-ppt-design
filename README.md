@@ -4,7 +4,7 @@
 
 **给 AI 用的完整 PPT 设计 Skill：融合深/浅蓝白汇报、既有母版局部美化与书法结尾金句页，零依赖输出 8 种原生可编辑 PPTX，开箱即用。**
 
-[![Version](https://img.shields.io/badge/version-v3.0.1-1d4ed8?style=flat-square)](./SKILL.md)
+[![Version](https://img.shields.io/badge/version-v3.0.2-1d4ed8?style=flat-square)](./SKILL.md)
 [![Runtime](https://img.shields.io/badge/python-%E2%89%A53.9%20%2B%20Pillow-0f2a52?style=flat-square)](./SKILL.md)
 [![Dependencies](https://img.shields.io/badge/python--pptx%20dependency-0-059669?style=flat-square)](./scripts/build_ppt.py)
 [![License](https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square)](./LICENSE)
