@@ -322,128 +322,129 @@ def build_cover(slide: Dict[str, Any], style: str, font: str) -> Tuple[str, List
     meta = slide.get("meta", "")
 
     if style == "deep":
-        # Full-bleed velvet deep-navy gradient (no box-in-box modal frame; WCAG >= 5.5:1 across entire canvas)
+        # Swiss-grid executive midnight-navy cover (zero floating circles, zero modal box-in-box)
         bg = xml_gradient_fill(
-            [(0, "071B4A", None), (54, "0D3791", None), (100, "1A52B8", None)],
-            132.0,
+            [(0, "081430", None), (55, "0C204C", None), (100, "122F6B", None)],
+            135.0,
         )
-        # Soft atmospheric light halos on upper-right for depth
+        # Subtle right-side architectural structural panel (flat, razor-clean matte navy, no circles)
         shapes.append(
             xml_shape(
                 seq.next(),
-                "深蓝光晕主层",
-                (7.80, -0.15, 5.70, 5.70),
-                prst="ellipse",
+                "右侧结构暗面",
+                (9.55, 0.0, 3.7833, 7.50),
+                prst="rect",
                 radius_in=None,
-                fill_xml=xml_solid_fill("7CC0FF", 9),
+                fill_xml=xml_solid_fill("163676", 28),
             )
         )
+        # Top metadata bar (left kicker + right edition/date + razor-thin structural hairline)
         shapes.append(
-            xml_shape(
-                seq.next(),
-                "深蓝光晕次层",
-                (9.35, 1.25, 3.70, 3.70),
-                prst="ellipse",
-                radius_in=None,
-                fill_xml=xml_solid_fill("FFFFFF", 5),
-                line_xml=xml_line("FFFFFF", 0.75, alpha_pct=11),
-            )
-        )
-        # Subtle top-left glass-rimmed kicker pill (translucent navy + hairline white stroke, like blue-white-design)
-        k_w = max(1.70, min(4.20, len(kicker) * 0.16 + 0.72))
-        fn_esc = esc_attr(font)
-        shapes.append(
-            xml_shape(
+            xml_textbox(
                 seq.next(),
                 "封面标签",
-                (0.92, 0.92, k_w, 0.36),
-                prst="roundRect",
-                radius_in=0.18,
-                fill_xml=xml_solid_fill("092154", 46),
-                line_xml=xml_line("FFFFFF", 0.85, alpha_pct=28),
-                tx_body_xml=(
-                    f'<p:txBody><a:bodyPr wrap="square" lIns="54000" tIns="18000" rIns="54000" bIns="18000" anchor="ctr"><a:noAutofit/></a:bodyPr>'
-                    f'<a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="zh-CN" altLang="en-US" sz="1100" b="0" dirty="0">'
-                    f'<a:solidFill><a:srgbClr val="E8F1FF"/></a:solidFill>'
-                    f'<a:latin typeface="{fn_esc}"/><a:ea typeface="{fn_esc}"/><a:cs typeface="{fn_esc}"/>'
-                    f'</a:rPr><a:t>{esc_text(kicker)}</a:t></a:r></a:p></p:txBody>'
-                ),
+                kicker,
+                (0.95, 0.68, 7.50, 0.34),
+                font_name=font,
+                font_size_pt=12.0,
+                color_hex="93B4E8",
+                bold=True,
+                char_spacing=90,
+                anchor="ctr",
             )
         )
-        # Dynamic title height so subtitle stays tight (no awkward vertical gap on 1-line titles)
+        # Split meta right-aligned token if provided (e.g., "经营分析组 | 2026 Q4")
+        top_right_tag = ""
+        bottom_meta = meta
+        if meta and "|" in meta:
+            parts = [p.strip() for p in meta.split("|") if p.strip()]
+            if len(parts) >= 2:
+                top_right_tag = parts[1]
+                bottom_meta = "  ·  ".join([parts[0]] + parts[2:])
+        if top_right_tag:
+            shapes.append(
+                xml_textbox(
+                    seq.next(),
+                    "右上编号",
+                    top_right_tag,
+                    (9.55, 0.68, 2.83, 0.34),
+                    font_name=font,
+                    font_size_pt=12.0,
+                    color_hex="93B4E8",
+                    bold=False,
+                    align="r",
+                    char_spacing=90,
+                    anchor="ctr",
+                )
+            )
+        shapes.append(
+            xml_shape(
+                seq.next(),
+                "顶部结构线",
+                (0.95, 1.14, 11.43, 0.012),
+                prst="rect",
+                radius_in=None,
+                fill_xml=xml_solid_fill("FFFFFF", 18),
+            )
+        )
+
+        # Massive crisp white headline anchored to the Swiss grid with generous whitespace
         title_lines = max(1, len(str(title).split("\n")))
-        title_h = 0.82 if title_lines == 1 else 1.50
+        title_h = 0.92 if title_lines == 1 else 1.68
         shapes.append(
             xml_textbox(
                 seq.next(),
                 "封面主标题",
                 title,
-                (0.92, 1.56, 9.80, title_h),
+                (0.95, 2.08, 8.25, title_h),
                 font_name=font,
-                font_size_pt=42.0 if title_lines == 1 else 36.0,
+                font_size_pt=44.0 if title_lines == 1 else 38.0,
                 color_hex="FFFFFF",
                 bold=True,
-                line_spacing_pct=120000,
-                char_spacing=60,
+                line_spacing_pct=116000,
+                char_spacing=40,
                 anchor="t",
             )
         )
-        cur_y = 1.56 + title_h + 0.16
+        sub_y = 2.08 + title_h + 0.18
         if subtitle:
             shapes.append(
                 xml_textbox(
                     seq.next(),
                     "封面副标题",
                     subtitle,
-                    (0.92, cur_y, 9.40, 0.56),
+                    (0.95, sub_y, 8.10, 0.62),
                     font_name=font,
-                    font_size_pt=17.0,
-                    color_hex="EEF5FF",
+                    font_size_pt=17.5,
+                    color_hex="C8DCFA",
                     anchor="t",
                 )
             )
-            cur_y += 0.78
-        else:
-            cur_y += 0.24
+
+        # Bottom structural divider separating hero space from executive takeaway & attribution
+        shapes.append(
+            xml_shape(
+                seq.next(),
+                "底部结构线",
+                (0.95, 5.18, 11.43, 0.012),
+                prst="rect",
+                radius_in=None,
+                fill_xml=xml_solid_fill("FFFFFF", 18),
+            )
+        )
 
         if takeaway:
-            card_y = max(cur_y + 0.20, 3.68)
-            card_h = 1.48
-            # Refined translucent navy takeaway panel with hairline white border (no nested box-in-box)
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    "结论卡片",
-                    (0.92, card_y, 11.49, card_h),
-                    prst="roundRect",
-                    radius_in=0.20,
-                    fill_xml=xml_solid_fill("081C48", 52),
-                    line_xml=xml_line("FFFFFF", 0.9, alpha_pct=24),
-                    effect_xml=xml_blue_shadow("071A42", 24, 18, 5.0),
-                )
-            )
-            # Subtle left accent bar inside takeaway card
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    "结论强调线",
-                    (1.22, card_y + 0.30, 0.055, card_h - 0.60),
-                    prst="roundRect",
-                    radius_in=0.028,
-                    fill_xml=xml_solid_fill("60A5FA"),
-                )
-            )
             shapes.append(
                 xml_textbox(
                     seq.next(),
                     "结论眉标",
-                    "核心结论  /  KEY TAKEAWAY",
-                    (1.46, card_y + 0.24, 5.0, 0.28),
+                    "KEY TAKEAWAY",
+                    (0.95, 5.42, 4.0, 0.26),
                     font_name=font,
-                    font_size_pt=10.5,
-                    color_hex="93C5FD",
+                    font_size_pt=10.0,
+                    color_hex="7AA7E8",
                     bold=True,
-                    char_spacing=60,
+                    char_spacing=120,
                     anchor="ctr",
                 )
             )
@@ -452,38 +453,42 @@ def build_cover(slide: Dict[str, Any], style: str, font: str) -> Tuple[str, List
                     seq.next(),
                     "核心结论",
                     takeaway,
-                    (1.46, card_y + 0.60, 10.60, 0.68),
+                    (0.95, 5.74, 8.25, 0.92),
                     font_name=font,
-                    font_size_pt=16.5,
-                    color_hex="FFFFFF",
-                    bold=True,
-                    line_spacing_pct=130000,
-                    anchor="ctr",
+                    font_size_pt=14.0,
+                    color_hex="F2F7FF",
+                    bold=False,
+                    line_spacing_pct=136000,
+                    anchor="t",
                 )
             )
 
-        # Clean bottom hairline divider + meta strip (signature deep-blue finish)
-        shapes.append(
-            xml_shape(
-                seq.next(),
-                "底部分割线",
-                (0.92, 6.08, 11.49, 0.012),
-                prst="rect",
-                radius_in=None,
-                fill_xml=xml_solid_fill("FFFFFF", 22),
+        if bottom_meta:
+            shapes.append(
+                xml_textbox(
+                    seq.next(),
+                    "元信息眉标",
+                    "PREPARED BY",
+                    (9.85, 5.42, 2.53, 0.26),
+                    font_name=font,
+                    font_size_pt=10.0,
+                    color_hex="7AA7E8",
+                    bold=True,
+                    char_spacing=120,
+                    anchor="ctr",
+                )
             )
-        )
-        if meta:
             shapes.append(
                 xml_textbox(
                     seq.next(),
                     "元信息",
-                    meta,
-                    (0.92, 6.26, 9.00, 0.36),
+                    bottom_meta,
+                    (9.85, 5.74, 2.53, 0.72),
                     font_name=font,
-                    font_size_pt=12.5,
-                    color_hex="EEF5FF",
-                    anchor="ctr",
+                    font_size_pt=13.0,
+                    color_hex="DCE8FA",
+                    line_spacing_pct=135000,
+                    anchor="t",
                 )
             )
     else:
