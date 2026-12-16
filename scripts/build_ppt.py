@@ -322,33 +322,170 @@ def build_cover(slide: Dict[str, Any], style: str, font: str) -> Tuple[str, List
     meta = slide.get("meta", "")
 
     if style == "deep":
-        bg = DEEP_HERO_BG
+        # Full-bleed velvet deep-navy gradient (no box-in-box modal frame; WCAG >= 5.5:1 across entire canvas)
+        bg = xml_gradient_fill(
+            [(0, "071B4A", None), (54, "0D3791", None), (100, "1A52B8", None)],
+            132.0,
+        )
+        # Soft atmospheric light halos on upper-right for depth
         shapes.append(
             xml_shape(
                 seq.next(),
-                "深蓝保护层",
-                (0.75, 0.72, 11.83, 6.06),
-                prst="roundRect",
-                radius_in=0.28,
-                fill_xml=xml_solid_fill("0F2A52", 52),
-                line_xml=xml_line("FFFFFF", 0.9, alpha_pct=24),
-                effect_xml=xml_blue_shadow("0B3EA8", 22, 20, 6),
+                "深蓝光晕主层",
+                (7.80, -0.15, 5.70, 5.70),
+                prst="ellipse",
+                radius_in=None,
+                fill_xml=xml_solid_fill("7CC0FF", 9),
             )
         )
-        k_w = max(1.5, min(3.8, len(kicker) * 0.16 + 0.65))
         shapes.append(
-            xml_pill_badge(seq.next(), "封面标签", kicker, (1.25, 1.25, k_w, 0.36), "FFFFFF", BW["link"], font_name=font, font_size_pt=11.5)
+            xml_shape(
+                seq.next(),
+                "深蓝光晕次层",
+                (9.35, 1.25, 3.70, 3.70),
+                prst="ellipse",
+                radius_in=None,
+                fill_xml=xml_solid_fill("FFFFFF", 5),
+                line_xml=xml_line("FFFFFF", 0.75, alpha_pct=11),
+            )
         )
+        # Subtle top-left glass-rimmed kicker pill (translucent navy + hairline white stroke, like blue-white-design)
+        k_w = max(1.70, min(4.20, len(kicker) * 0.16 + 0.72))
+        fn_esc = esc_attr(font)
         shapes.append(
-            xml_textbox(seq.next(), "封面主标题", title, (1.25, 1.92, 10.6, 1.45), font_name=font, font_size_pt=38.0, color_hex="FFFFFF", bold=True, line_spacing_pct=122000, char_spacing=60, anchor="t")
+            xml_shape(
+                seq.next(),
+                "封面标签",
+                (0.92, 0.92, k_w, 0.36),
+                prst="roundRect",
+                radius_in=0.18,
+                fill_xml=xml_solid_fill("092154", 46),
+                line_xml=xml_line("FFFFFF", 0.85, alpha_pct=28),
+                tx_body_xml=(
+                    f'<p:txBody><a:bodyPr wrap="square" lIns="54000" tIns="18000" rIns="54000" bIns="18000" anchor="ctr"><a:noAutofit/></a:bodyPr>'
+                    f'<a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="zh-CN" altLang="en-US" sz="1100" b="0" dirty="0">'
+                    f'<a:solidFill><a:srgbClr val="E8F1FF"/></a:solidFill>'
+                    f'<a:latin typeface="{fn_esc}"/><a:ea typeface="{fn_esc}"/><a:cs typeface="{fn_esc}"/>'
+                    f'</a:rPr><a:t>{esc_text(kicker)}</a:t></a:r></a:p></p:txBody>'
+                ),
+            )
         )
+        # Dynamic title height so subtitle stays tight (no awkward vertical gap on 1-line titles)
+        title_lines = max(1, len(str(title).split("\n")))
+        title_h = 0.82 if title_lines == 1 else 1.50
+        shapes.append(
+            xml_textbox(
+                seq.next(),
+                "封面主标题",
+                title,
+                (0.92, 1.56, 9.80, title_h),
+                font_name=font,
+                font_size_pt=42.0 if title_lines == 1 else 36.0,
+                color_hex="FFFFFF",
+                bold=True,
+                line_spacing_pct=120000,
+                char_spacing=60,
+                anchor="t",
+            )
+        )
+        cur_y = 1.56 + title_h + 0.16
         if subtitle:
-            shapes.append(xml_textbox(seq.next(), "封面副标题", subtitle, (1.25, 3.55, 10.2, 0.78), font_name=font, font_size_pt=17.5, color_hex="E8F1FF", anchor="t"))
+            shapes.append(
+                xml_textbox(
+                    seq.next(),
+                    "封面副标题",
+                    subtitle,
+                    (0.92, cur_y, 9.40, 0.56),
+                    font_name=font,
+                    font_size_pt=17.0,
+                    color_hex="EEF5FF",
+                    anchor="t",
+                )
+            )
+            cur_y += 0.78
+        else:
+            cur_y += 0.24
+
         if takeaway:
-            shapes.append(xml_shape(seq.next(), "结论卡片", (1.25, 4.55, 10.6, 1.02), prst="roundRect", radius_in=0.16, fill_xml=xml_solid_fill("082247", 72), line_xml=xml_line("60A5FA", 1.0, alpha_pct=45)))
-            shapes.append(xml_textbox(seq.next(), "核心结论", takeaway, (1.52, 4.72, 10.05, 0.68), font_name=font, font_size_pt=15.0, color_hex="FFFFFF", bold=True, anchor="ctr"))
+            card_y = max(cur_y + 0.20, 3.68)
+            card_h = 1.48
+            # Refined translucent navy takeaway panel with hairline white border (no nested box-in-box)
+            shapes.append(
+                xml_shape(
+                    seq.next(),
+                    "结论卡片",
+                    (0.92, card_y, 11.49, card_h),
+                    prst="roundRect",
+                    radius_in=0.20,
+                    fill_xml=xml_solid_fill("081C48", 52),
+                    line_xml=xml_line("FFFFFF", 0.9, alpha_pct=24),
+                    effect_xml=xml_blue_shadow("071A42", 24, 18, 5.0),
+                )
+            )
+            # Subtle left accent bar inside takeaway card
+            shapes.append(
+                xml_shape(
+                    seq.next(),
+                    "结论强调线",
+                    (1.22, card_y + 0.30, 0.055, card_h - 0.60),
+                    prst="roundRect",
+                    radius_in=0.028,
+                    fill_xml=xml_solid_fill("60A5FA"),
+                )
+            )
+            shapes.append(
+                xml_textbox(
+                    seq.next(),
+                    "结论眉标",
+                    "核心结论  /  KEY TAKEAWAY",
+                    (1.46, card_y + 0.24, 5.0, 0.28),
+                    font_name=font,
+                    font_size_pt=10.5,
+                    color_hex="93C5FD",
+                    bold=True,
+                    char_spacing=60,
+                    anchor="ctr",
+                )
+            )
+            shapes.append(
+                xml_textbox(
+                    seq.next(),
+                    "核心结论",
+                    takeaway,
+                    (1.46, card_y + 0.60, 10.60, 0.68),
+                    font_name=font,
+                    font_size_pt=16.5,
+                    color_hex="FFFFFF",
+                    bold=True,
+                    line_spacing_pct=130000,
+                    anchor="ctr",
+                )
+            )
+
+        # Clean bottom hairline divider + meta strip (signature deep-blue finish)
+        shapes.append(
+            xml_shape(
+                seq.next(),
+                "底部分割线",
+                (0.92, 6.08, 11.49, 0.012),
+                prst="rect",
+                radius_in=None,
+                fill_xml=xml_solid_fill("FFFFFF", 22),
+            )
+        )
         if meta:
-            shapes.append(xml_textbox(seq.next(), "元信息", meta, (1.25, 6.02, 10.6, 0.38), font_name=font, font_size_pt=12.5, color_hex="DCE8FA", anchor="ctr"))
+            shapes.append(
+                xml_textbox(
+                    seq.next(),
+                    "元信息",
+                    meta,
+                    (0.92, 6.26, 9.00, 0.36),
+                    font_name=font,
+                    font_size_pt=12.5,
+                    color_hex="EEF5FF",
+                    anchor="ctr",
+                )
+            )
     else:
         bg = LIGHT_HERO_BG
         shapes.append(xml_shape(seq.next(), "浅蓝光晕", (8.60, 0.45, 4.10, 4.10), prst="ellipse", radius_in=None, fill_xml=xml_solid_fill("ABCFFF", 22)))
