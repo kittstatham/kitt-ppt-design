@@ -22,7 +22,7 @@
 以下为同一份 **12 页完整示例样稿** 的全览（涵盖实景封面、章节过渡、Bento 数据总览、水平柱状图、六格全景、三列能力、五段渐变对照、三方职责矩阵、规格对照、前后对比、阶段路线与书法收尾，全部原生可编辑）：
 
 <p align="center">
-  <img src="examples/preview-contact-sheet.png" alt="kitt-ppt-design 12 页完整示例总览" />
+  <img src="examples/preview-showcase-12.png" alt="kitt-ppt-design 12 页完整示例总览" />
   <br />
   <sub><strong>12 页完整示例样稿总览</strong> · 原生可编辑 OOXML，零 <code>python-pptx</code> 依赖 · <a href="./assets/kitt-ppt-showcase.pptx">下载 12 页完整样稿 (.pptx)</a> · <a href="./assets/closing-quote-calligraphy.pptx">书法结尾样页 (.pptx)</a></sub>
 </p>
@@ -150,7 +150,7 @@ kitt-ppt-design/
 └── examples/
     ├── full-deck-spec.json            # 完整示例 Spec
     ├── sample-spec.json               # 结尾金句页示例 Spec
-    ├── preview-contact-sheet.png      # 12 页完整示例 Contact Sheet 预览图
+    ├── preview-showcase-12.png        # 12 页完整示例 Contact Sheet 预览图
     ├── preview-photo-cover.png        # 冷蓝大场景实景摄影封面预览图
     ├── preview-bento-grid.png         # 浅蓝白 Apple Bento 数据总览预览图
     ├── preview-contrast-split.png     # 浅蓝白前后强对比预览图
