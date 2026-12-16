@@ -2,9 +2,9 @@
 
 # kitt-ppt-design
 
-**给 AI 用的完整 PPT 设计 Skill：融合深/浅蓝白汇报、既有母版局部美化与书法结尾金句页，零依赖输出 8 种原生可编辑 PPTX，开箱即用。**
+**给 AI 用的高审美 PPT 设计 Skill：融合深/浅蓝白汇报、无卡片瑞士编辑式排版、既有母版局部美化与书法结尾金句页，零依赖输出 12 种原生可编辑 PPTX，开箱即用。**
 
-[![Version](https://img.shields.io/badge/version-v3.0.3-1d4ed8?style=flat-square)](./SKILL.md)
+[![Version](https://img.shields.io/badge/version-v3.1.0-1d4ed8?style=flat-square)](./SKILL.md)
 [![Runtime](https://img.shields.io/badge/python-%E2%89%A53.9%20%2B%20Pillow-0f2a52?style=flat-square)](./SKILL.md)
 [![Dependencies](https://img.shields.io/badge/python--pptx%20dependency-0-059669?style=flat-square)](./scripts/build_ppt.py)
 [![License](https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square)](./LICENSE)
@@ -15,30 +15,38 @@
 
 直接让 AI 做汇报 PPT，经常出现版式杂乱带默认灰影、圆角变形、中文字体跨设备回退错位，或者把整页渲染成大图无法改字、结尾金句页缺乏情绪收束的问题。
 
-这个 Skill 的做法很简单：**把深/浅蓝白双风格汇报体系、大场景书法结尾金句页、既有母版保护规则，与纯 Python 标准库 + Pillow 的原生 OOXML 工具链收在一起**。无需安装 `python-pptx`，一份 JSON 即可组合全部 8 种页型，并由 12 项自动化体检与 LibreOffice 渲染兜底。
+这个 Skill 的做法很简单：**把深/浅蓝白双风格汇报体系、无卡片瑞士编辑式大字排版、大场景书法结尾金句页、既有母版保护规则，与纯 Python 标准库 + Pillow 的原生 OOXML 富文本工具链收在一起**。无需安装 `python-pptx`，一份 JSON 即可组合全部 12 种页型，并由自动化体检、SHA-256 指纹绑定与多页 Contact Sheet 渲染兜底。
 
 ## 效果预览
 
-一套 Skill 同时覆盖「浅蓝白多列对照 / 角色矩阵」「深蓝白重点汇报」与「大场景书法结尾金句页」：
+**整套 6 页视觉节奏总览（`--contact-sheet` 自动拼合：深蓝瑞士封面 → 观点宣言 → 超大数字 → 指标账单 → 左右分屏 → 暖金书法收尾）**：
+
+<p align="center">
+  <img src="examples/preview-contact-sheet.png" alt="kitt-ppt-design v3.1 整套 6 页 Contact Sheet 视觉节奏总览" />
+  <br />
+  <sub><strong>6 页融合样稿 Contact Sheet</strong> · 深浅明暗交错 + 去卡片化呼吸留白 · <a href="./assets/kitt-ppt-showcase.pptx">下载 6 页样稿 (.pptx)</a></sub>
+</p>
+
+**核心页型细节预览**（同时保留五段连续渐变对照列、三方职责矩阵与深蓝白瑞士封面等全部 12 种页型）：
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="examples/preview-compare-columns.png" alt="浅蓝白五段连续渐变重点列对照页" />
+      <img src="examples/preview-hero-metric.png" alt="无卡片超大数字指标页 hero-metric" />
       <br />
-      <sub><strong>浅蓝白 · 五段连续渐变对照页</strong> · 缎面子卡 + 蓝色柔影 · <a href="./assets/kitt-ppt-showcase.pptx">融合样稿</a></sub>
+      <sub><strong>编辑式 · 超大数字指标页</strong> · 88pt 富文本大数字 + 呼吸留白</sub>
     </td>
     <td width="50%" align="center">
-      <img src="examples/preview-role-matrix.png" alt="浅蓝白三方职责矩阵页" />
+      <img src="examples/preview-metric-ledger.png" alt="无卡片纵向指标账单页 metric-ledger" />
       <br />
-      <sub><strong>浅蓝白 · 三方职责矩阵页</strong> · 白瓷/香槟/灰蓝三色系 + 虚线扫读</sub>
+      <sub><strong>编辑式 · 纵向指标账单页</strong> · 细线秩序 + 右对齐数值 + 状态胶囊</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="examples/preview-deep-cover.png" alt="深蓝白重点汇报封面页" />
+      <img src="examples/preview-split-statement.png" alt="瑞士网格左右观点分屏页 split-statement" />
       <br />
-      <sub><strong>深蓝白 · 重点汇报封面页</strong> · 深海蓝渐变 + 墨蓝保护层反白结论</sub>
+      <sub><strong>编辑式 · 左右观点分屏页</strong> · 瑞士 16 列网格 + 零圆角卡片</sub>
     </td>
     <td width="50%" align="center">
       <img src="examples/preview-calligraphy.png" alt="大场景摄影书法结尾金句页" />
@@ -54,10 +62,10 @@
 
 ## 能解决什么问题
 
-- **一套规范打通整套汇报**：从深/浅蓝白封面、目录、KPI 总览、五段连续渐变对照列、三方职责矩阵、路线图、行动收尾，到暖金摄影书法结尾金句页，8 种页型自由混排。
-- **彻底告别默认灰影与字体翻车**：零第三方 `python-pptx` 依赖，原生 OOXML 严守节点顺序、清零主题默认灰影、只用 `#1D6EF5` 蓝色柔影、等比换算圆角，并为每个中文文本框双声明 `<a:ea>` + `<a:latin>`。
+- **12 种页型打破 AI 卡片疲劳**：在深/浅蓝白封面、目录、KPI、五段渐变对照列、三方职责矩阵、路线图、行动收尾与书法金句页基础上，新增 **4 种无卡片编辑式页型**（`statement` / `hero-metric` / `metric-ledger` / `split-statement`），用 88pt 大字、细线与 45% 留白营造呼吸感。
+- **单段富文本 + 零灰影原生 OOXML**：零第三方 `python-pptx` 依赖，原生支持单段多样式富文本（超大数字+单位、主句关键词异色高亮）、清零主题默认灰影、只用 `#1D6EF5` 蓝色柔影、等比换算圆角，并为每个中文 run 双声明 `<a:ea>` + `<a:latin>`。
 - **既有企业 PPT 局部美化不毁母版**：支持保留原画布尺寸、企业母版底纹、动态页码与用户指定不改区，并通过 `--preserve-from` 对保留区 XML 做逐字节一致性校验。
-- **书法抠图饱满对齐 + 12 项体检兜底**：黑底白字书法图一键提取实心饱满 RGBA PNG 并自动光学对齐；交付前跑通 12 项自动化体检与 LibreOffice 逐页渲染复核。
+- **体检门禁 + Contact Sheet 总览兜底**：黑底白字书法图一键提取实心饱满 RGBA PNG 并自动光学对齐；交付前跑通全字段体检、SHA-256 指纹绑定与 `--contact-sheet` 整套多页视觉节奏总览。
 
 ---
 
@@ -79,18 +87,22 @@ flowchart LR
 
 ---
 
-## 8 种原生页型速查
+## 12 种原生页型速查
 
-| 页型 ID | 适用场景 | 核心视觉配方 |
-|---|---|---|
-| `cover` | 汇报封面 | `light` 浅蓝缎面首屏 / `deep` 深海蓝保护层反白首屏 |
-| `agenda` | 目录与议程 | 2–4 章卡片，`light` 用 `01 /` 文字号、`deep` 用实心蓝标 |
-| `kpi-cards` | 核心成果总览 | 3–4 枚大数字 KPI 缎面卡 + 下方要点拆解（无边线装饰条） |
-| `compare-columns` | 多方案/模式对照 | 2–3 列五段连续纵向浅蓝渐变（无深蓝硬切冠头）+ 缎面子卡 |
-| `role-matrix` | 多方职责矩阵 | 白瓷蓝核心 / 浅香槟协同 / 冷珠灰蓝兜底 + 图例 + 跨列虚线 |
-| `timeline` | 阶段与路线图 | 3–5 阶段水平连线 + 白边圆形节点徽章 + 阶段详情卡 |
-| `summary` | 结论与下一步 | `light` 浅蓝柔和底盘 / `deep` 深海蓝保护层 + 3 项行动卡 |
-| `closing-quote` | 情绪收束结尾页 | 5 种构图 + 透明书法主标 + WCAG 自动渐变遮罩 + 双版本交付 |
+| 页型 ID | 分类 | 适用场景 | 核心视觉配方 |
+|---|---|---|---|
+| `cover` | 经典 | 汇报封面 | `light` 浅蓝缎面首屏 / `deep` 瑞士不对称深海蓝栅格首屏 |
+| `agenda` | 经典 | 目录与议程 | 2–4 章卡片，`light` 用 `01 /` 文字号、`deep` 用实心蓝标 |
+| `statement` | 编辑式 | 核心观点宣言 | 无卡片 40pt 大字宣言 + 单段富文本关键词异色高亮 + 细线收尾 |
+| `hero-metric` | 编辑式 | 核心单指标突破 | 无卡片 88pt 主数值 + 30pt 单位混排 + 单一语义胶囊 + 45% 留白 |
+| `metric-ledger` | 编辑式 | 多维指标账单 | 3–6 行水平细线秩序 + 右对齐富文本数值 + 语义状态胶囊 |
+| `split-statement` | 编辑式 | 核心原则拆解 | 瑞士 16 列网格左宣言 + 垂直细线 + 右侧 2–4 条编号论点 |
+| `kpi-cards` | 经典 | 核心成果总览 | 3–4 枚大数字 KPI 缎面卡 + 下方要点拆解（无边线装饰条） |
+| `compare-columns` | 经典 | 多方案/模式对照 | 2–3 列五段连续纵向浅蓝渐变（无深蓝硬切冠头）+ 缎面子卡 |
+| `role-matrix` | 经典 | 多方职责矩阵 | 白瓷蓝核心 / 浅香槟协同 / 冷珠灰蓝兜底 + 图例 + 跨列虚线 |
+| `timeline` | 经典 | 阶段与路线图 | 3–5 阶段水平连线 + 白边圆形节点徽章 + 阶段详情卡 |
+| `summary` | 经典 | 结论与下一步 | `light` 浅蓝柔和底盘 / `deep` 深海蓝保护层 + 3 项行动卡 |
+| `closing-quote` | 收束 | 情绪收束结尾页 | 5 种构图 + 透明书法主标 + WCAG 自动渐变遮罩 + 双版本交付 |
 
 未明确指定风格时，默认采用 **浅蓝白（`light`）** 展开正文、**暖金自然光（`golden-photo`）** 承接结尾金句页。
 
@@ -134,34 +146,38 @@ https://github.com/kittstatham/kitt-ppt-design
 
 ```text
 kitt-ppt-design/
-├── SKILL.md                           # Skill 主入口：3 大模式、8 种页型与铁律
-├── DESIGN.md                          # 机读设计契约：蓝白双风格与金句 Token
+├── SKILL.md                           # Skill 主入口：3 大模式、12 种页型与铁律
+├── DESIGN.md                          # 机读设计契约：蓝白双风格、编辑式字阶与金句 Token
 ├── README.md
 ├── LICENSE                            # MIT 许可
 ├── references/
-│   ├── blue-white-slides.md           # 蓝白双风格页型、五段渐变与三方角色规范
+│   ├── blue-white-slides.md           # 蓝白双风格、无卡片编辑式页型与三方角色规范
 │   ├── restyling-guide.md             # 既有企业 PPT 局部美化与母版保护指南
 │   ├── design-system.md               # 结尾金句页 5 种构图、光学对齐与遮罩规范
 │   ├── golden-photography.md          # 暖金摄影与多主题视觉意象参考
 │   └── prompt-recipes.md              # 负空间背景 + 黑底白字书法生图配方
 ├── scripts/
-│   ├── ooxml_core.py                  # 纯标准库 + Pillow 原生 OOXML 底层内核
-│   ├── build_ppt.py                   # 8 页型全能 PPTX 构建器（含双版本输出）
+│   ├── ooxml_core.py                  # 纯标准库 + Pillow 原生 OOXML 与富文本底层内核
+│   ├── build_ppt.py                   # 12 页型全能 PPTX 构建器（含双版本输出）
 │   ├── restyle_slide.py               # 既有企业 PPT 指定页局部美化（保母版与保留区）
-│   ├── audit_ppt.py                   # 自动化体检门禁 + 保留区逐字节校验 + 渲染
+│   ├── audit_ppt.py                   # 自动化体检门禁 + SHA-256 指纹 + Contact Sheet 拼图
 │   ├── extract_calligraphy.py         # 书法透明图提取、实心化与安全留白修复
 │   ├── build_quote_pptx.py            # 兼容入口（默认 closing-quote）
 │   └── audit_quote_pptx.py            # 兼容入口（转发至 audit_ppt.py）
 ├── assets/
-│   ├── kitt-ppt-showcase.pptx         # 4 页蓝白 + 书法收尾融合展示样稿
+│   ├── kitt-ppt-showcase.pptx         # 6 页 v3.1 深蓝瑞士封面 + 编辑式页型 + 书法收尾样稿
 │   ├── closing-quote-calligraphy.pptx # 3 页书法透明图版结尾样页
 │   └── closing-quote-samples.pptx     # 3 页全文本可编辑结尾样页
 └── examples/
-    ├── full-deck-spec.json            # 覆盖全部 8 种页型的完整示例 Spec
+    ├── full-deck-spec.json            # 覆盖全部 12 种页型的完整示例 Spec
     ├── sample-spec.json               # 结尾金句页示例 Spec
+    ├── preview-contact-sheet.png      # 6 页整套视觉节奏 Contact Sheet 预览图
+    ├── preview-hero-metric.png        # 无卡片超大数字指标页预览图
+    ├── preview-metric-ledger.png      # 无卡片纵向指标账单页预览图
+    ├── preview-split-statement.png    # 瑞士网格左右观点分屏页预览图
     ├── preview-compare-columns.png    # 浅蓝白五段渐变对照预览图
     ├── preview-role-matrix.png        # 浅蓝白三方职责矩阵预览图
-    ├── preview-deep-cover.png         # 深蓝白重点汇报封面预览图
+    ├── preview-deep-cover.png         # 深蓝白瑞士栅格封面预览图
     ├── preview-calligraphy.png        # 书法透明图结尾页预览图
     └── preview-editable.png           # 全文本可编辑结尾页预览图
 ```

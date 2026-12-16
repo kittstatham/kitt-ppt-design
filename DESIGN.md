@@ -1,4 +1,4 @@
-# DESIGN.md — Kitt PPT Design 统一设计契约 (v3.0)
+# DESIGN.md — Kitt PPT Design 统一设计契约 (v3.1)
 
 ## 1. Design Identity
 - **Name**: `kitt-ppt-design`
@@ -53,12 +53,16 @@ colors:
 | `ink-minimal` | `#F5F5F0` | `#E2E8F0` | `#D97706` | `#0F172A` | 极简暗调、人文与管理金句 |
 | `ink-light` | `#0F172A` | `#334155` | `#B45309` | `#F8FAFC` | 留白浅色摄影、宣纸水墨品牌 |
 
-## 4. Slide Types & Geometry
+## 4. Slide Types & Geometry (12 Native Types)
 
 | Type ID | 模式 | 核心用途 |
 |---|---|---|
-| `cover` | `light` / `deep` | 封面页（浅蓝白缎面首屏 / 深蓝白保护层反白首屏） |
+| `cover` | `light` / `deep` | 封面页（浅蓝白缎面首屏 / 深蓝白瑞士不对称栅格首屏） |
 | `agenda` | `light` / `deep` | 2–4 章目录议程（`01 /` 文字编号或深蓝实心编号块） |
+| `statement` | `light` / `deep` | 无卡片核心观点宣言页（40pt 大字 + 单段富文本关键词高亮） |
+| `hero-metric` | `light` / `deep` | 无卡片超大数字页（88pt 富文本主数值 + 30pt 单位 + 45% 留白） |
+| `metric-ledger` | `light` | 无卡片纵向指标账单（3–6 行细线秩序 + 右对齐数值 + 状态胶囊） |
+| `split-statement` | `light` | 瑞士 16 列网格左右观点分屏（左主宣言 + 垂直细线 + 右 2–4 条论点） |
 | `kpi-cards` | `light` / `deep` | 3–4 枚大数字 KPI 卡 + 下方要点拆解卡 |
 | `compare-columns` | `light` | 2–3 列同级重点列五段连续渐变对照 + 缎面子卡 |
 | `role-matrix` | `light` | 三方角色职责矩阵 + 图例 + 跨列浅蓝虚线扫读 |
@@ -67,9 +71,10 @@ colors:
 | `closing-quote` | 5 种构图 | 大场景摄影 + 透明书法主标题 + 自适应渐变遮罩 |
 
 ## 5. Hard Engineering Gate (Enforced by `scripts/audit_ppt.py`)
-1. 标准 16:9 比例，无 `type="screen4x3"` 残留。
-2. 所有中文 run 均声明 `<a:ea>` + `<a:latin>` + `<a:cs>`；严禁 `wrap="none"`。
+1. 标准 16:9 比例，无 `type="screen4x3"` 残留；标准 OOXML 关系 URI 与命名空间校验。
+2. 所有中文 run（含 `xml_rich_textbox` 单段多样式富文本）均声明 `<a:ea>` + `<a:latin>` + `<a:cs>`；严禁 `wrap="none"`。
 3. 零非零 `effectRef` 默认灰影；所有 `<a:outerShdw>` 必须为蓝色系（严禁灰黑影）。
 4. 零画布外负坐标残留元素；所有内容在安全边距内；圆角按 `min(0.5, r / min(w, h))` 等比换算。
 5. 书法图实心率 ≥ 25% 且四边 `border_hits == 0`；文字区 WCAG 对比度达标；单页平均体积 ≤ 1.2 MB。
-6. 局部美化模式支持 `--preserve-from` 对保留区 XML 逐字节一致性核验。
+6. 全业务字段精确文本匹配（覆盖 12 种页型）+ `pptx_sha256` / `spec_sha256` 报告指纹绑定 + 多页 Contact Sheet（`--contact-sheet`）。
+7. 局部美化模式支持 `--preserve-from` 对保留区 XML 逐字节一致性核验。

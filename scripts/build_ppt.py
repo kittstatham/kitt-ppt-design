@@ -35,6 +35,7 @@ from ooxml_core import (
     xml_line,
     xml_picture,
     xml_pill_badge,
+    xml_rich_textbox,
     xml_shape,
     xml_solid_fill,
     xml_textbox,
@@ -200,6 +201,18 @@ def validate_slide_capacity(slide_idx: int, stype: str, slide: Dict[str, Any]) -
         check_bounds("steps", slide.get("steps", []), 1, 5)
     elif stype == "summary":
         check_bounds("actions", slide.get("actions", []), 1, 3)
+    elif stype == "hero-metric":
+        if not str(slide.get("value", "")).strip():
+            raise ValueError(f"Slide {slide_idx} (hero-metric): 'value' must be non-empty.")
+    elif stype == "statement":
+        if not str(slide.get("title", "")).strip():
+            raise ValueError(f"Slide {slide_idx} (statement): 'title' must be non-empty.")
+    elif stype == "split-statement":
+        if not str(slide.get("left_statement", slide.get("title", ""))).strip():
+            raise ValueError(f"Slide {slide_idx} (split-statement): 'left_statement' must be non-empty.")
+        check_bounds("items", slide.get("items", []), 1, 4)
+    elif stype == "metric-ledger":
+        check_bounds("rows", slide.get("rows", []), 1, 6)
 
 
 def add_standard_header(
@@ -209,6 +222,7 @@ def add_standard_header(
     font: str,
     slide_no: int,
     total_slides: int,
+    draw_divider: bool = True,
 ) -> float:
     kicker = slide.get("kicker", "")
     title = slide.get("title", "")
@@ -277,7 +291,7 @@ def add_standard_header(
             )
         )
         content_top += 0.48
-    else:
+    elif draw_divider:
         shapes.append(
             xml_shape(
                 seq.next(),
@@ -289,6 +303,8 @@ def add_standard_header(
             )
         )
         content_top += 0.22
+    else:
+        content_top += 0.14
 
     return content_top
 
@@ -995,6 +1011,296 @@ def build_closing_quote(
     return xml_solid_fill(bg_fallback), shapes, rels, meta
 
 
+def build_hero_metric(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Apple Keynote inspired single-focus giant metric slide (zero heavy cards, >=45% whitespace)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    is_deep = style == "deep"
+
+    bg = (
+        xml_gradient_fill([(0, "081430", None), (55, "0C204C", None), (100, "122F6B", None)], 135.0)
+        if is_deep
+        else LIGHT_PAGE_BG
+    )
+    kicker_col = "93B4E8" if is_deep else BW["link"]
+    muted_col = "C8DCFA" if is_deep else BW["muted"]
+    line_col = "FFFFFF" if is_deep else BW["line"]
+    line_alpha = 18 if is_deep else 100
+    num_col = "FFFFFF" if is_deep else BW["link"]
+    unit_col = "93C5FD" if is_deep else BW["ink"]
+    label_col = "F2F7FF" if is_deep else BW["ink"]
+
+    kicker = slide.get("kicker", "")
+    title = slide.get("title", "")
+    value = str(slide.get("value", "")).strip()
+    unit = str(slide.get("unit", "")).strip()
+    metric_label = str(slide.get("metric_label") or slide.get("label", "")).strip()
+    delta = str(slide.get("delta", "")).strip()
+    context = str(slide.get("context", "")).strip()
+
+    # Swiss top metadata strip
+    if kicker:
+        shapes.append(
+            xml_textbox(seq.next(), "页眉标签", kicker, (0.95, 0.62, 8.5, 0.32), font_name=font, font_size_pt=12.0, color_hex=kicker_col, bold=True, char_spacing=80, anchor="ctr")
+        )
+    shapes.append(
+        xml_textbox(seq.next(), "页码", f"{slide_no:02d} / {total:02d}", (11.10, 0.62, 1.28, 0.32), font_name=font, font_size_pt=11.0, color_hex=muted_col, align="r", anchor="ctr")
+    )
+    shapes.append(
+        xml_shape(seq.next(), "顶部结构线", (0.95, 1.04, 11.43, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill(line_col, line_alpha))
+    )
+
+    if title:
+        shapes.append(
+            xml_textbox(seq.next(), "页面主标题", title, (0.95, 1.32, 11.43, 0.46), font_name=font, font_size_pt=20.0, color_hex=muted_col, bold=False, anchor="ctr")
+        )
+
+    # Single-paragraph rich text: giant 108pt figure + 46pt unit in one editable textbox
+    num_pt = 108.0 if len(value) <= 5 else (88.0 if len(value) <= 8 else 72.0)
+    unit_pt = round(num_pt * 0.44, 1)
+    runs: List[Dict[str, object]] = [{"text": value, "size_pt": num_pt, "color_hex": num_col, "bold": True, "char_spacing": -100}]
+    if unit:
+        runs.append({"text": f" {unit}" if unit.isascii() else unit, "size_pt": unit_pt, "color_hex": unit_col, "bold": True})
+    shapes.append(
+        xml_rich_textbox(seq.next(), "核心大数字", [runs], (0.95, 2.08, 11.43, 2.05), default_font=font, align="l", line_spacing_pct=105000, anchor="ctr")
+    )
+
+    # Metric label + optional delta badge on same visual band
+    label_y = 4.24
+    if metric_label:
+        shapes.append(
+            xml_textbox(seq.next(), "指标名称", metric_label, (0.95, label_y, 7.60, 0.46), font_name=font, font_size_pt=20.0, color_hex=label_col, bold=True, anchor="ctr")
+        )
+    if delta:
+        if is_deep:
+            b_bg, b_fg, b_ln = ("14356E", "93C5FD", "3B82F6")
+        else:
+            b_bg, b_fg, b_ln = SEMANTIC_BADGES.get(slide.get("delta_tone") or slide.get("tone", "success"), SEMANTIC_BADGES["success"])
+        bw = max(1.40, min(3.40, len(delta) * 0.14 + 0.56))
+        shapes.append(
+            xml_pill_badge(seq.next(), "同比标签", delta, (12.38 - bw, label_y + 0.06, bw, 0.34), b_bg, b_fg, b_ln, font_name=font, font_size_pt=11.5)
+        )
+
+    # Bottom structural hairline + concise context
+    shapes.append(
+        xml_shape(seq.next(), "底部结构线", (0.95, 5.14, 11.43, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill(line_col, line_alpha))
+    )
+    if context:
+        shapes.append(
+            xml_textbox(seq.next(), "口径说明", context, (0.95, 5.40, 11.43, 0.92), font_name=font, font_size_pt=14.5, color_hex=muted_col, line_spacing_pct=140000, anchor="t")
+        )
+    add_footer_note(shapes, seq, slide, font, dark=is_deep)
+    return bg, shapes
+
+
+def build_statement(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Card-free high-impact editorial statement / section thesis slide (supports keyword highlight)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    is_deep = style == "deep"
+
+    bg = (
+        xml_gradient_fill([(0, "081430", None), (55, "0C204C", None), (100, "122F6B", None)], 135.0)
+        if is_deep
+        else LIGHT_PAGE_BG
+    )
+    kicker_col = "93B4E8" if is_deep else BW["link"]
+    muted_col = "C8DCFA" if is_deep else BW["muted"]
+    line_col = "FFFFFF" if is_deep else BW["line"]
+    line_alpha = 18 if is_deep else 100
+    base_title_col = "FFFFFF" if is_deep else BW["ink"]
+    hi_col = "60A5FA" if is_deep else BW["primary"]
+
+    kicker = slide.get("kicker", "")
+    title = str(slide.get("title", "")).strip()
+    highlight = str(slide.get("highlight", "")).strip()
+    subtitle = str(slide.get("subtitle") or slide.get("lead", "")).strip()
+
+    if kicker:
+        shapes.append(
+            xml_textbox(seq.next(), "页眉标签", kicker, (0.95, 0.62, 8.5, 0.32), font_name=font, font_size_pt=12.0, color_hex=kicker_col, bold=True, char_spacing=80, anchor="ctr")
+        )
+    shapes.append(
+        xml_textbox(seq.next(), "页码", f"{slide_no:02d} / {total:02d}", (11.10, 0.62, 1.28, 0.32), font_name=font, font_size_pt=11.0, color_hex=muted_col, align="r", anchor="ctr")
+    )
+    shapes.append(
+        xml_shape(seq.next(), "顶部结构线", (0.95, 1.04, 11.43, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill(line_col, line_alpha))
+    )
+
+    lines = title.split("\n")
+    title_pt = 46.0 if len(lines) == 1 and len(title) <= 16 else (40.0 if len(lines) <= 2 else 34.0)
+    para_runs: List[List[Dict[str, object]]] = []
+    for ln in lines:
+        if highlight and highlight in ln:
+            parts = ln.split(highlight)
+            row_r: List[Dict[str, object]] = []
+            for p_i, seg in enumerate(parts):
+                if seg:
+                    row_r.append({"text": seg, "size_pt": title_pt, "color_hex": base_title_col, "bold": True, "char_spacing": 20})
+                if p_i < len(parts) - 1:
+                    row_r.append({"text": highlight, "size_pt": title_pt, "color_hex": hi_col, "bold": True, "char_spacing": 20})
+            para_runs.append(row_r)
+        else:
+            para_runs.append([{"text": ln, "size_pt": title_pt, "color_hex": base_title_col, "bold": True, "char_spacing": 20}])
+
+    title_h = 1.05 if len(lines) == 1 else (1.95 if len(lines) == 2 else 2.65)
+    title_y = 2.25 if len(lines) <= 2 else 1.85
+    shapes.append(
+        xml_rich_textbox(seq.next(), "核心观点", para_runs, (0.95, title_y, 11.20, title_h), default_font=font, align="l", line_spacing_pct=124000, anchor="t", spc_aft_pt=6.0)
+    )
+
+    if subtitle:
+        sub_y = title_y + title_h + 0.30
+        shapes.append(
+            xml_textbox(seq.next(), "观点阐释", subtitle, (0.95, sub_y, 9.80, 1.15), font_name=font, font_size_pt=17.0, color_hex=muted_col, line_spacing_pct=145000, anchor="t")
+        )
+
+    shapes.append(
+        xml_shape(seq.next(), "底部结构线", (0.95, 6.26, 11.43, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill(line_col, line_alpha))
+    )
+    add_footer_note(shapes, seq, slide, font, dark=is_deep)
+    return bg, shapes
+
+
+def build_split_statement(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Guizang S03 inspired card-free 2-column Swiss editorial split (left thesis + right numbered lines)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+
+    kicker = slide.get("kicker", "")
+    if kicker:
+        shapes.append(
+            xml_textbox(seq.next(), "页眉标签", kicker, (0.85, 0.58, 8.5, 0.32), font_name=font, font_size_pt=12.0, color_hex=BW["link"], bold=True, char_spacing=80, anchor="ctr")
+        )
+    shapes.append(
+        xml_textbox(seq.next(), "页码", f"{slide_no:02d} / {total:02d}", (11.20, 0.58, 1.28, 0.32), font_name=font, font_size_pt=11.0, color_hex=BW["muted"], align="r", anchor="ctr")
+    )
+    shapes.append(
+        xml_shape(seq.next(), "顶部结构线", (0.85, 1.00, 11.63, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill(BW["line"]))
+    )
+
+    # Left column: strong thesis anchored with generous whitespace
+    left_kicker = str(slide.get("left_kicker") or slide.get("left_eyebrow", "")).strip()
+    left_stmt = str(slide.get("left_statement", slide.get("title", ""))).strip()
+    left_note = str(slide.get("left_note", "")).strip()
+    y_left = 1.48
+    if left_kicker:
+        shapes.append(
+            xml_textbox(seq.next(), "左栏眉标", left_kicker, (0.85, y_left, 4.90, 0.30), font_name=font, font_size_pt=11.5, color_hex=BW["link"], bold=True, char_spacing=60, anchor="ctr")
+        )
+        y_left += 0.44
+    stmt_pt = 30.0 if len(left_stmt) <= 22 else 25.0
+    shapes.append(
+        xml_textbox(seq.next(), "左栏主观点", left_stmt, (0.85, y_left, 4.90, 2.35), font_name=font, font_size_pt=stmt_pt, color_hex=BW["ink"], bold=True, line_spacing_pct=128000, anchor="t")
+    )
+    if left_note:
+        shapes.append(
+            xml_textbox(seq.next(), "左栏说明", left_note, (0.85, 4.75, 4.90, 1.45), font_name=font, font_size_pt=13.5, color_hex=BW["muted"], line_spacing_pct=142000, anchor="t")
+        )
+
+    # Vertical Swiss hairline divider
+    shapes.append(
+        xml_shape(seq.next(), "纵向分割线", (6.12, 1.38, 0.012, 5.05), prst="rect", radius_in=None, fill_xml=xml_solid_fill("C6DCFA"))
+    )
+
+    # Right column: 2-4 card-free numbered rows separated by razor-thin rules
+    items = slide.get("items", [])
+    n = max(1, len(items))
+    y_start = 1.42
+    total_h = 5.05
+    row_h = total_h / n
+    for idx, it in enumerate(items, start=1):
+        ry = y_start + (idx - 1) * row_h
+        if idx > 1:
+            shapes.append(
+                xml_shape(seq.next(), f"右栏横线-{idx}", (6.52, ry - 0.08, 5.96, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill(BW["line"]))
+            )
+        no_str = str(it.get("no", f"{idx:02d}"))
+        shapes.append(
+            xml_textbox(seq.next(), f"右栏编号-{idx}", f"{no_str} /", (6.52, ry + 0.08, 0.72, 0.36), font_name=font, font_size_pt=15.0, color_hex=BW["link"], bold=True, anchor="t")
+        )
+        shapes.append(
+            xml_textbox(seq.next(), f"右栏标题-{idx}", str(it.get("title", "")), (7.30, ry + 0.06, 5.18, 0.38), font_name=font, font_size_pt=16.5, color_hex=BW["ink"], bold=True, anchor="t")
+        )
+        shapes.append(
+            xml_textbox(seq.next(), f"右栏正文-{idx}", str(it.get("body", "")), (7.30, ry + 0.48, 5.18, max(0.45, row_h - 0.64)), font_name=font, font_size_pt=12.5, color_hex=BW["muted"], line_spacing_pct=136000, anchor="t")
+        )
+
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
+def build_metric_ledger(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Guizang S20 inspired card-free vertical metric ledger (3-6 hairline-separated rows)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    top = add_standard_header(shapes, seq, slide, font, slide_no, total, draw_divider=False)
+
+    rows = slide.get("rows", [])
+    n = max(1, len(rows))
+    y_start = top + 0.14
+    avail_h = 6.50 - y_start
+    row_h = avail_h / n
+    if row_h < 0.72:
+        raise ValueError(
+            f"Slide {slide_no} (metric-ledger): {n} rows leave only {row_h:.2f}\" per row (<0.72\"). "
+            "Reduce rows to <=5 or omit slide lead."
+        )
+
+    # Top accent rule framing the ledger
+    shapes.append(
+        xml_shape(seq.next(), "账单顶线", (0.75, y_start - 0.04, 11.83, 0.02), prst="rect", radius_in=None, fill_xml=xml_solid_fill(BW["border_accent"]))
+    )
+
+    val_pt = 26.0 if n >= 5 else 30.0
+    unit_pt = 13.0 if n >= 5 else 14.5
+    for idx, row in enumerate(rows, start=1):
+        ry = y_start + (idx - 1) * row_h
+        if idx > 1:
+            shapes.append(
+                xml_shape(seq.next(), f"账单横线-{idx}", (0.75, ry, 11.83, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill(BW["line"]))
+            )
+        # Left: metric name + optional description
+        desc = str(row.get("desc", "")).strip()
+        if desc:
+            shapes.append(
+                xml_textbox(seq.next(), f"账单指标-{idx}", str(row.get("label", "")), (0.75, ry + row_h * 0.14, 5.55, 0.34), font_name=font, font_size_pt=15.0, color_hex=BW["ink"], bold=True, anchor="ctr")
+            )
+            shapes.append(
+                xml_textbox(seq.next(), f"账单口径-{idx}", desc, (0.75, ry + row_h * 0.52, 5.55, max(0.28, row_h * 0.40)), font_name=font, font_size_pt=11.5, color_hex=BW["muted"], anchor="t")
+            )
+        else:
+            shapes.append(
+                xml_textbox(seq.next(), f"账单指标-{idx}", str(row.get("label", "")), (0.75, ry + 0.08, 5.55, row_h - 0.16), font_name=font, font_size_pt=16.0, color_hex=BW["ink"], bold=True, anchor="ctr")
+            )
+
+        # Middle: rich-text figure + unit (right-aligned)
+        val_s = str(row.get("value", "")).strip()
+        unit_s = str(row.get("unit", "")).strip()
+        runs: List[Dict[str, object]] = [{"text": val_s, "size_pt": val_pt, "color_hex": BW["link"], "bold": True}]
+        if unit_s:
+            runs.append({"text": f" {unit_s}" if unit_s.isascii() else unit_s, "size_pt": unit_pt, "color_hex": BW["ink"], "bold": True})
+        shapes.append(
+            xml_rich_textbox(seq.next(), f"账单数值-{idx}", [runs], (6.45, ry + 0.06, 3.55, row_h - 0.12), default_font=font, align="r", anchor="ctr")
+        )
+
+        # Right: semantic delta/status pill
+        delta_s = str(row.get("delta", "")).strip()
+        if delta_s:
+            b_bg, b_fg, b_ln = SEMANTIC_BADGES.get(row.get("tone", "blue"), SEMANTIC_BADGES["blue"])
+            bw = max(1.15, min(2.25, len(delta_s) * 0.13 + 0.46))
+            shapes.append(
+                xml_pill_badge(seq.next(), f"账单状态-{idx}", delta_s, (12.58 - bw, ry + (row_h - 0.30) / 2.0, bw, 0.30), b_bg, b_fg, b_ln, font_name=font, font_size_pt=10.5)
+            )
+
+    # Bottom hairline closing the ledger
+    shapes.append(
+        xml_shape(seq.next(), "账单底线", (0.75, y_start + avail_h, 11.83, 0.014), prst="rect", radius_in=None, fill_xml=xml_solid_fill(BW["border_accent"]))
+    )
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
 def build_deck(
     spec: Dict[str, Any],
     base_dir: Path,
@@ -1040,7 +1346,7 @@ def build_deck(
 
         validate_slide_capacity(idx, stype, s)
         req_style = validate_enum(s.get("style", deck_style), VALID_STYLES, f"slides[{idx}].style")
-        eff_style = "light" if stype in ("compare-columns", "role-matrix") else req_style
+        eff_style = "light" if stype in ("compare-columns", "role-matrix", "split-statement", "metric-ledger") else req_style
         font = s.get("font", s.get("body_font", deck_body_font))
         rels = [("rId1", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout", "../slideLayouts/slideLayout1.xml")]
         extra_meta: Dict[str, Any] = {}
@@ -1061,6 +1367,14 @@ def build_deck(
             bg_xml, shapes = build_timeline(s, eff_style, font, idx, total)
         elif stype == "summary":
             bg_xml, shapes = build_summary(s, eff_style, font)
+        elif stype == "hero-metric":
+            bg_xml, shapes = build_hero_metric(s, eff_style, font, idx, total)
+        elif stype == "statement":
+            bg_xml, shapes = build_statement(s, eff_style, font, idx, total)
+        elif stype == "split-statement":
+            bg_xml, shapes = build_split_statement(s, eff_style, font, idx, total)
+        elif stype == "metric-ledger":
+            bg_xml, shapes = build_metric_ledger(s, eff_style, font, idx, total)
         elif stype == "closing-quote":
             bg_xml, shapes, rels, extra_meta = build_closing_quote(
                 s, base_dir, deck_theme, deck_title_font, deck_body_font, jpeg_quality, bg_size, force_text_mode, add_media

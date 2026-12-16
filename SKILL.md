@@ -1,17 +1,18 @@
 ---
 name: kitt-ppt-design
 description: >-
-  完整的 16:9 PPT 设计与原生可编辑 PPTX 工程技能（v3.0）：融合「蓝白双风格汇报体系（深蓝白 deep / 浅蓝白 light）」、
-  「大场景摄影书法结尾金句页」与「既有企业 PPT 局部美化与母版保护」三大模式，覆盖封面、目录、KPI 总览、五段连续渐变重点列对照、
-  三方职责矩阵、路线图、行动收尾与书法金句收束全部 8 种页型。内置纯 Python 标准库 + Pillow 零第三方依赖 OOXML 工具链、
-  书法透明图抠图修复器、12 项自动化体检门禁与 LibreOffice 渲染闭环。
-  触发场景：制作整套或单页蓝白汇报 PPT、一页纸架构/方案对照 PPT、既有企业 PPT 局部美化、制作带书法大字的宽屏摄影结尾金句页。
+  完整的 16:9 PPT 设计与原生可编辑 PPTX 工程技能（v3.1）：融合「蓝白双风格汇报体系（深蓝白 deep / 浅蓝白 light）」、
+  「无卡片瑞士编辑式大字排版」、「大场景摄影书法结尾金句页」与「既有企业 PPT 局部美化与母版保护」，覆盖封面、目录、
+  核心观点宣言、超大数字指标、无卡片指标账单、左右观点分屏、KPI 总览、五段连续渐变重点列对照、三方职责矩阵、路线图、
+  行动收尾与书法金句收束全部 12 种页型。内置纯 Python 标准库 + Pillow 零第三方依赖 OOXML 富文本工具链、
+  书法透明图抠图修复器、14 项自动化体检门禁、SHA-256 绑定与多页 Contact Sheet 视觉节奏总览。
+  触发场景：制作整套或单页高审美蓝白汇报 PPT、一页纸架构/方案对照 PPT、既有企业 PPT 局部美化、制作带书法大字的宽屏摄影结尾金句页。
   不触发场景：仅需 HTML 网页报告（改用 kitt-blue-design）、仅需技术拓扑图（改用 kitt-diagram-design）或纯文字大纲。
 metadata:
-  version: "3.0.3"
+  version: "3.1.0"
 ---
 
-# Kitt PPT Design · 完整蓝白汇报与书法收尾 PPT 技能 (v3.0)
+# Kitt PPT Design · 高审美蓝白汇报与书法收尾 PPT 技能 (v3.1)
 
 将「**蓝白双风格演示体系（Deep / Light 严格隔离）** + **大场景摄影书法结尾金句页** + **既有企业 PPT 母版局部美化**」融合为一套零第三方依赖（仅 Python 3 标准库 + Pillow，无需 `python-pptx`）的原生 OOXML 工程技能。正文页与文本替代版全部为原生可编辑形状与文本框（书法版结尾页的主标题为独立透明 PNG，可移动/缩放/替换，并同步交付全文本可编辑替代版），经自动化体检与 LibreOffice 实图目视双闭环验收。
 
@@ -36,9 +37,10 @@ metadata:
 1. **蓝白双风格严格隔离（不混搭）**：
    - **浅蓝白（`light`，默认）**：浅蓝开场、墨蓝正文（`#0F2A52`）、三段式缎面白瓷卡（无左/顶粗装饰条）、五段连续纵向渐变重点列、三方角色矩阵、浅蓝收尾。适合方案汇报、一页纸对照、架构评审与既有 PPT 局部美化。
    - **深蓝白（`deep`）**：深海蓝三段渐变封面与收尾 + 墨蓝保护层反白结论 + 白浮正文卡。适合高管重点汇报、成果总览与季度复盘。
-2. **8 种原生页型按需组合**：
-   - `cover`（封面）· `agenda`（目录）· `kpi-cards`（KPI 与要点总览）· `compare-columns`（同级重点列连续渐变对照）· `role-matrix`（三方职责矩阵 + 图例）· `timeline`（阶段路线图）· `summary`（行动收尾）· `closing-quote`（大场景摄影书法结尾金句页）。
-3. **自由混排**：整套汇报可用蓝白正文页展开逻辑，最后一页无缝衔接 `closing-quote` 大场景书法金句页收束情绪。
+2. **12 种原生页型按需组合（卡片页与无卡片编辑式页型交替排布，杜绝审美疲劳）**：
+   - **经典结构页型（8 种）**：`cover`（封面，深蓝版采用瑞士不对称栅格）· `agenda`（目录）· `kpi-cards`（KPI 与要点总览）· `compare-columns`（同级重点列连续渐变对照）· `role-matrix`（三方职责矩阵 + 图例）· `timeline`（阶段路线图）· `summary`（行动收尾）· `closing-quote`（大场景摄影书法结尾金句页）。
+   - **无卡片编辑式页型（v3.1 新增 4 种）**：`statement`（核心观点宣言 + 关键词异色高亮）· `hero-metric`（Apple Keynote 级 88pt 超大数字 + 呼吸留白）· `metric-ledger`（纵向细线指标账单，替代千篇一律 KPI 卡片）· `split-statement`（瑞士 16 列网格左宣言右细线论点分屏）。
+3. **自由混排与节奏控制**：整套汇报推荐采用「深色瑞士封面 → 浅色无卡片观点/大数字/账单/分屏与少量精制卡片交替 → 暖金书法结尾」的明暗呼吸节奏；避免连续两页堆满同款圆角卡片。
 
 ---
 
@@ -67,14 +69,15 @@ python3 "$SKILL_DIR/scripts/build_ppt.py" \
   --emit-both ./output-editable.pptx
 ```
 
-### 第 4 步：12 项自动化体检门禁
-交付前必须运行 `scripts/audit_ppt.py` 并通过全部 12 项校验（`error_count == 0`）；局部美化额外附加 `--preserve-from` 与 `--preserve-names` 做保留区 XML 逐字节核验：
+### 第 4 步：自动化体检门禁与整套 Contact Sheet 验收
+交付前必须运行 `scripts/audit_ppt.py` 并通过全部校验（`error_count == 0`），自动输出 `pptx_sha256` / `spec_sha256` 绑定指纹，并拼合多页 `Contact Sheet` 一次审视整套 PPT 的节奏、留白与明暗变化；局部美化额外附加 `--preserve-from` 与 `--preserve-names` 做保留区 XML 逐字节核验：
 
 ```bash
 python3 "$SKILL_DIR/scripts/audit_ppt.py" \
   ./output.pptx \
   --spec ./deck-spec.json \
-  --render ./preview_pngs
+  --render ./preview_pngs \
+  --contact-sheet ./contact-sheet.png
 ```
 
 ### 第 5 步：实图目视复核与交付
@@ -89,3 +92,4 @@ python3 "$SKILL_DIR/scripts/audit_ppt.py" \
 3. **OOXML 硬规则**：标准 16:9 画布（无 `screen4x3` 残留）；清零 `<a:effectRef idx="0">` 消除默认灰影；严守 `xfrm → prstGeom → fill → ln → effectLst` 顺序；所有中文文本同时声明 `<a:ea>` + `<a:latin>` + `<a:cs>` 并启用 `wrap="square"`；圆角按短边等比公式 `min(0.5, r / min(w, h))` 换算；清理画布外负坐标残留。
 4. **书法与对比度底线**：书法透明图实心率 ≥ 25%（推荐 ≥ 85%）、四边 `border_hits == 0`、基于真实墨迹 `bbox` 自动光学对齐；文字区 WCAG 对比度大标题 ≥ 3.0:1、正文/辅助句 ≥ 4.5:1，偏亮背景自动叠加可编辑定向渐变遮罩。
 5. **既有母版保护**：美化既有 `.pptx` 时保留原画布尺寸、母版底纹、动态页码及用户指定不改区，并通过 XML 逐字节比对验收。
+6. **去卡片化呼吸留白（v3.1）**：整套汇报不得每页都用圆角卡片包裹；优先用 `statement` / `hero-metric` / `metric-ledger` / `split-statement` 等无卡片编辑式页型维持 35%–45% 呼吸留白，靠超大字号反差、细线（Hairline）与对齐建立秩序。

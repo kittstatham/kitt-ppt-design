@@ -7,8 +7,10 @@ Uses only Python stdlib + Pillow (and optional `soffice` for multi-slide PNG pre
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -20,7 +22,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from ooxml_core import CORE_PROPS_REL, EXT_PROPS_NS, contrast_ratio, flat_pixels, hex_to_rgb
 
@@ -157,6 +159,8 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
     out: List[Tuple[str, str]] = []
 
     def add(field: str, val: Any) -> None:
+        if isinstance(val, (int, float)) and not isinstance(val, bool):
+            val = str(val)
         if isinstance(val, str) and val.strip():
             out.append((field, val.replace("\n", "")))
         elif isinstance(val, list):
@@ -164,14 +168,32 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
                 if isinstance(item, str) and item.strip():
                     out.append((f"{field}[{idx}]", item.replace("\n", "")))
 
-    for k in ("title", "inline_text", "subtitle", "takeaway", "lead", "kicker", "meta", "footer"):
+    for k in (
+        "title", "inline_text", "subtitle", "takeaway", "lead", "kicker", "footer",
+        "value", "unit", "metric_label", "delta", "context",
+        "left_kicker", "left_statement", "left_note",
+    ):
         add(k, slide_spec.get(k))
+
+    # Deep cover splits `meta` on `|` into top-right tag and bottom attribution; verify each segment
+    meta = slide_spec.get("meta")
+    if isinstance(meta, str) and meta.strip():
+        if "|" in meta:
+            for seg_i, seg in enumerate(p.strip() for p in meta.split("|") if p.strip()):
+                add(f"meta[{seg_i + 1}]", seg)
+        else:
+            add("meta", meta)
+
     for i, it in enumerate(slide_spec.get("items", []), start=1):
         add(f"items[{i}].title", it.get("title"))
         add(f"items[{i}].desc", it.get("desc"))
+        add(f"items[{i}].body", it.get("body"))
+        add(f"items[{i}].tag", it.get("tag"))
     for i, kp in enumerate(slide_spec.get("kpis", []), start=1):
         add(f"kpis[{i}].value", kp.get("value"))
         add(f"kpis[{i}].label", kp.get("label"))
+        add(f"kpis[{i}].note", kp.get("note"))
+        add(f"kpis[{i}].badge", kp.get("badge"))
     for i, pt in enumerate(slide_spec.get("points", []), start=1):
         add(f"points[{i}].title", pt.get("title"))
         add(f"points[{i}].body", pt.get("body"))
@@ -180,19 +202,27 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
             add(f"columns[{i}]", col)
         elif isinstance(col, dict):
             add(f"columns[{i}].title", col.get("title"))
+            add(f"columns[{i}].badge", col.get("badge"))
             add(f"columns[{i}].condition", col.get("condition"))
             for j, cd in enumerate(col.get("cards", []), start=1):
                 add(f"columns[{i}].cards[{j}].title", cd.get("title"))
                 add(f"columns[{i}].cards[{j}].body", cd.get("body"))
     for i, row in enumerate(slide_spec.get("rows", []), start=1):
         add(f"rows[{i}].dimension", row.get("dimension"))
+        add(f"rows[{i}].label", row.get("label"))
+        add(f"rows[{i}].desc", row.get("desc"))
+        add(f"rows[{i}].value", row.get("value"))
+        add(f"rows[{i}].unit", row.get("unit"))
+        add(f"rows[{i}].delta", row.get("delta"))
         for j, cell in enumerate(row.get("cells", []), start=1):
             add(f"rows[{i}].cells[{j}].title", cell.get("title"))
             add(f"rows[{i}].cells[{j}].body", cell.get("body"))
     for i, st in enumerate(slide_spec.get("steps", []), start=1):
+        add(f"steps[{i}].phase", st.get("phase"))
         add(f"steps[{i}].title", st.get("title"))
         add(f"steps[{i}].body", st.get("body"))
     for i, act in enumerate(slide_spec.get("actions", []), start=1):
+        add(f"actions[{i}].tag", act.get("tag"))
         add(f"actions[{i}].title", act.get("title"))
         add(f"actions[{i}].body", act.get("body"))
     return out
@@ -627,22 +657,63 @@ def render_slides_with_soffice(pptx_path: Path, out_dir: Path) -> List[str]:
     return rendered
 
 
+def build_contact_sheet(png_paths: List[str], out_path: Path, thumb_w: int = 640) -> str:
+    """Stitch rendered slide PNGs into a clean 2-col or 3-col visual rhythm contact sheet."""
+    if not png_paths:
+        raise ValueError("No rendered PNGs provided for contact sheet")
+    imgs = [Image.open(p).convert("RGB") for p in png_paths]
+    cols = 2 if len(imgs) <= 4 else 3
+    rows = math.ceil(len(imgs) / cols)
+    thumb_h = int(round(thumb_w * 9 / 16))
+    pad = 24
+    label_h = 26
+    canvas_w = cols * thumb_w + (cols + 1) * pad
+    canvas_h = rows * (thumb_h + label_h) + (rows + 1) * pad
+    sheet = Image.new("RGB", (canvas_w, canvas_h), (238, 244, 253))
+    draw = ImageDraw.Draw(sheet)
+
+    for idx, im in enumerate(imgs):
+        r, c = divmod(idx, cols)
+        x = pad + c * (thumb_w + pad)
+        y_lbl = pad + r * (thumb_h + label_h + pad)
+        y = y_lbl + label_h
+        draw.rectangle([x, y_lbl + 2, x + 76, y_lbl + 22], fill=(15, 42, 82))
+        draw.text((x + 12, y_lbl + 6), f"SLIDE {idx + 1:02d}", fill=(255, 255, 255))
+        resized = im.resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
+        sheet.paste(resized, (x, y))
+        draw.rectangle([x, y, x + thumb_w - 1, y + thumb_h - 1], outline=(184, 212, 250), width=2)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_path, format="PNG", optimize=True)
+    return str(out_path)
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Hardened OOXML & Blue-White PPTX QA gate + LibreOffice renderer.")
     parser.add_argument("pptx", type=Path, help="PPTX file to audit")
     parser.add_argument("--spec", type=Path, default=None, help="Optional JSON spec for exact text check")
     parser.add_argument("--render", type=Path, default=None, help="Optional directory for LibreOffice PNG previews")
+    parser.add_argument("--contact-sheet", type=Path, default=None, help="Optional output PNG for multi-slide visual rhythm contact sheet (requires --render)")
     parser.add_argument("--preserve-from", type=Path, default=None, help="Original PPTX for preserved-region XML check")
     parser.add_argument("--preserve-names", type=str, default="", help="Comma-separated shape names to verify identical")
     args = parser.parse_args()
 
     p_names = [x.strip() for x in args.preserve_names.split(",") if x.strip()] if args.preserve_names else None
     result = audit_pptx(args.pptx, args.spec, args.preserve_from, p_names)
+    result["pptx_sha256"] = file_sha256(args.pptx)
+    if args.spec is not None and args.spec.exists():
+        result["spec_sha256"] = file_sha256(args.spec)
     if args.render is not None:
         try:
             rendered = render_slides_with_soffice(args.pptx, args.render)
             result["rendered_previews"] = rendered
             result["checks"]["render-previews"] = {"status": "PASS", "detail": f"rendered {len(rendered)} slide PNGs"}
+            if args.contact_sheet is not None:
+                result["contact_sheet"] = build_contact_sheet(rendered, args.contact_sheet)
         except Exception as exc:
             result["rendered_previews_error"] = str(exc)
             result["checks"]["render-previews"] = {"status": "FAIL", "detail": str(exc)}

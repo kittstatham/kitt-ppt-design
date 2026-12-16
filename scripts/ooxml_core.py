@@ -321,6 +321,88 @@ def xml_textbox(
     )
 
 
+def xml_rich_textbox(
+    shape_id: int,
+    name: str,
+    paragraphs_runs: Sequence[Sequence[Dict[str, object]]],
+    box_in: Tuple[float, float, float, float],
+    default_font: str = DEFAULT_FONT,
+    align: str = "l",
+    line_spacing_pct: int = 115000,
+    anchor: str = "ctr",
+    ins_in: Tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
+    spc_aft_pt: float = 2.0,
+) -> str:
+    """Create a native editable textbox with multiple differently styled <a:r> runs per paragraph.
+
+    Each run dict supports: text (str), size_pt (float), color_hex (str), bold (bool),
+    font_name (str, optional), char_spacing (int, optional).
+    """
+    validate_enum(align, VALID_ALIGNS, "align")
+    validate_enum(anchor, VALID_ANCHORS, "anchor")
+    x, y, w, h = [in_to_emu(v) for v in box_in]
+    l_ins, t_ins, r_ins, b_ins = [in_to_emu(v) for v in ins_in]
+    aft_val = int(round(spc_aft_pt * 100))
+
+    p_xmls: List[str] = []
+    for p_idx, runs in enumerate(paragraphs_runs):
+        aft_xml = (
+            f'<a:spcAft><a:spcPts val="{aft_val}"/></a:spcAft>'
+            if p_idx < len(paragraphs_runs) - 1
+            else '<a:spcAft><a:spcPts val="0"/></a:spcAft>'
+        )
+        r_xmls: List[str] = []
+        for run in runs:
+            txt = str(run.get("text", ""))
+            sz = int(round(float(run.get("size_pt", 14.0)) * 100))
+            col = parse_hex(str(run.get("color_hex", "0F2A52")))
+            b_val = "1" if run.get("bold", False) else "0"
+            fn = esc_attr(str(run.get("font_name", default_font)))
+            spc = int(run.get("char_spacing", 0))
+            spc_attr = f' spc="{spc}"' if spc else ""
+            r_xmls.append(
+                f'<a:r>'
+                f'<a:rPr lang="zh-CN" altLang="en-US" sz="{sz}" b="{b_val}"{spc_attr} dirty="0">'
+                f'<a:solidFill><a:srgbClr val="{col}"/></a:solidFill>'
+                f'<a:latin typeface="{fn}"/>'
+                f'<a:ea typeface="{fn}"/>'
+                f'<a:cs typeface="{fn}"/>'
+                f'</a:rPr>'
+                f'<a:t>{esc_text(txt)}</a:t>'
+                f'</a:r>'
+            )
+        p_xmls.append(
+            f'<a:p>'
+            f'<a:pPr algn="{align}">'
+            f'<a:lnSpc><a:spcPct val="{line_spacing_pct}"/></a:lnSpc>'
+            f'<a:spcBef><a:spcPts val="0"/></a:spcBef>'
+            f'{aft_xml}'
+            f'</a:pPr>'
+            f'{"".join(r_xmls)}'
+            f'</a:p>'
+        )
+
+    return (
+        f'<p:sp>'
+        f'<p:nvSpPr><p:cNvPr id="{shape_id}" name="{esc_attr(name)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+        f'<p:spPr>'
+        f'<a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>'
+        f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+        f'<a:noFill/>'
+        f'<a:ln><a:noFill/></a:ln>'
+        f'<a:effectLst/>'
+        f'</p:spPr>'
+        f'<p:txBody>'
+        f'<a:bodyPr wrap="square" lIns="{l_ins}" tIns="{t_ins}" rIns="{r_ins}" bIns="{b_ins}" anchor="{anchor}">'
+        f'<a:noAutofit/>'
+        f'</a:bodyPr>'
+        f'<a:lstStyle/>'
+        f'{"".join(p_xmls)}'
+        f'</p:txBody>'
+        f'</p:sp>'
+    )
+
+
 def xml_pill_badge(
     shape_id: int,
     name: str,
