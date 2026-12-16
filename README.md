@@ -2,9 +2,9 @@
 
 # kitt-ppt-design
 
-**给 AI 用的高审美 PPT 设计 Skill：融合深/浅蓝白汇报、无卡片瑞士编辑式排版、既有母版局部美化与书法结尾金句页，零依赖输出 12 种原生可编辑 PPTX，开箱即用。**
+**给 AI 用的高审美 PPT 设计 Skill：融合冷蓝实景封面、浅蓝白 Apple Bento 数据页、五段渐变对照列、三方职责矩阵、既有母版美化与暖金书法结尾，零依赖输出 14 种原生可编辑 PPTX。**
 
-[![Version](https://img.shields.io/badge/version-v3.1.0-1d4ed8?style=flat-square)](./SKILL.md)
+[![Version](https://img.shields.io/badge/version-v3.2.0-1d4ed8?style=flat-square)](./SKILL.md)
 [![Runtime](https://img.shields.io/badge/python-%E2%89%A53.9%20%2B%20Pillow-0f2a52?style=flat-square)](./SKILL.md)
 [![Dependencies](https://img.shields.io/badge/python--pptx%20dependency-0-059669?style=flat-square)](./scripts/build_ppt.py)
 [![License](https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square)](./LICENSE)
@@ -15,43 +15,43 @@
 
 直接让 AI 做汇报 PPT，经常出现版式杂乱带默认灰影、圆角变形、中文字体跨设备回退错位，或者把整页渲染成大图无法改字、结尾金句页缺乏情绪收束的问题。
 
-这个 Skill 的做法很简单：**把深/浅蓝白双风格汇报体系、无卡片瑞士编辑式大字排版、大场景书法结尾金句页、既有母版保护规则，与纯 Python 标准库 + Pillow 的原生 OOXML 富文本工具链收在一起**。无需安装 `python-pptx`，一份 JSON 即可组合全部 12 种页型，并由自动化体检、SHA-256 指纹绑定与多页 Contact Sheet 渲染兜底。
+这个 Skill 的做法很简单：**把冷蓝实景摄影封面、浅蓝白 Apple Bento 数据展示、五段连续渐变重点列、三方职责矩阵、前后强对比、无卡片瑞士编辑式排版、暖金书法结尾金句页，与纯 Python 标准库 + Pillow 的原生 OOXML 富文本工具链收在一起**。无需安装 `python-pptx`，一份 JSON 即可组合全部 14 种页型，并由 14 项自动化体检、SHA-256 指纹绑定与多页 Contact Sheet 渲染兜底。
 
 ## 效果预览
 
-**整套 6 页视觉节奏总览（`--contact-sheet` 自动拼合：深蓝瑞士封面 → 观点宣言 → 超大数字 → 指标账单 → 左右分屏 → 暖金书法收尾）**：
+**整套 6 页旗舰样稿视觉节奏总览（`--contact-sheet` 自动拼合：冷蓝实景封面 → Apple Bento 数据页 → 五段渐变对照列 → 三方职责矩阵 → 浅蓝白前后强对比 → 暖金书法收尾）**：
 
 <p align="center">
-  <img src="examples/preview-contact-sheet.png" alt="kitt-ppt-design v3.1 整套 6 页 Contact Sheet 视觉节奏总览" />
+  <img src="examples/preview-contact-sheet.png" alt="kitt-ppt-design v3.2 整套 6 页旗舰样稿 Contact Sheet 总览" />
   <br />
-  <sub><strong>6 页融合样稿 Contact Sheet</strong> · 深浅明暗交错 + 去卡片化呼吸留白 · <a href="./assets/kitt-ppt-showcase.pptx">下载 6 页样稿 (.pptx)</a></sub>
+  <sub><strong>6 页 v3.2 旗舰融合样稿 Contact Sheet</strong> · 冷蓝摄影开场 + 4 页精致浅蓝白卡片与强对比 + 暖金书法收束 · <a href="./assets/kitt-ppt-showcase.pptx">下载 6 页样稿 (.pptx)</a></sub>
 </p>
 
-**核心页型细节预览**（同时保留五段连续渐变对照列、三方职责矩阵与深蓝白瑞士封面等全部 12 种页型）：
+**核心页型细节预览**（全部原生可编辑形状与富文本，零 `python-pptx` 依赖）：
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="examples/preview-hero-metric.png" alt="无卡片超大数字指标页 hero-metric" />
+      <img src="examples/preview-photo-cover.png" alt="冷蓝大场景实景摄影封面页" />
       <br />
-      <sub><strong>编辑式 · 超大数字指标页</strong> · 88pt 富文本大数字 + 呼吸留白</sub>
+      <sub><strong>实景摄影封面 · cover (photo)</strong> · 左侧暗部负空间 + 自适应 WCAG 护航</sub>
     </td>
     <td width="50%" align="center">
-      <img src="examples/preview-metric-ledger.png" alt="无卡片纵向指标账单页 metric-ledger" />
+      <img src="examples/preview-bento-grid.png" alt="浅蓝白 Apple Bento 非对称数据展示页" />
       <br />
-      <sub><strong>编辑式 · 纵向指标账单页</strong> · 细线秩序 + 右对齐数值 + 状态胶囊</sub>
+      <sub><strong>浅蓝白 · Apple Bento 数据总览</strong> · 缎面白瓷卡 + 原生进度条 + 皇家蓝焦点卡</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="examples/preview-split-statement.png" alt="瑞士网格左右观点分屏页 split-statement" />
+      <img src="examples/preview-compare-columns.png" alt="浅蓝白五段连续渐变重点列对照页" />
       <br />
-      <sub><strong>编辑式 · 左右观点分屏页</strong> · 瑞士 16 列网格 + 零圆角卡片</sub>
+      <sub><strong>浅蓝白 · 五段连续渐变对照列</strong> · 缎面子卡 + `#1D6EF5` 蓝色柔影</sub>
     </td>
     <td width="50%" align="center">
-      <img src="examples/preview-calligraphy.png" alt="大场景摄影书法结尾金句页" />
+      <img src="examples/preview-contrast-split.png" alt="浅蓝白前后强对比页 contrast-split" />
       <br />
-      <sub><strong>结尾金句 · 书法透明图版</strong> · 光学对齐 + 同步可编辑替代版 · <a href="./assets/closing-quote-calligraphy.pptx">书法样页</a></sub>
+      <sub><strong>浅蓝白 · 前后强对比页</strong> · 灰蓝旧态 vs 天蓝渐变新态大数字反差</sub>
     </td>
   </tr>
 </table>
@@ -87,22 +87,24 @@ flowchart LR
 
 ---
 
-## 12 种原生页型速查
+## 14 种原生页型速查
 
 | 页型 ID | 分类 | 适用场景 | 核心视觉配方 |
 |---|---|---|---|
-| `cover` | 经典 | 汇报封面 | `light` 浅蓝缎面首屏 / `deep` 瑞士不对称深海蓝栅格首屏 |
+| `cover` | 封面 | 汇报开场 | 冷蓝大场景实景摄影首屏 / `light` 浅蓝缎面 / `deep` 瑞士深蓝栅格 |
+| `bento-grid` | 旗舰卡片 | 核心数据总览 | 浅蓝白 Apple Bento 非对称便当盒 + 原生进度条 + 皇家蓝焦点卡 + 墨蓝结论条 |
+| `compare-columns` | 旗舰卡片 | 多方案/模式对照 | 2–3 列五段连续纵向浅蓝渐变（无深蓝硬切冠头）+ 缎面子卡 |
+| `role-matrix` | 旗舰卡片 | 多方职责矩阵 | 白瓷蓝核心 / 浅香槟协同 / 冷珠灰蓝兜底 + 图例 + 跨列虚线 |
+| `contrast-split` | 旗舰卡片 | 改造前后强对比 | 浅蓝白双栏大数字反差（灰蓝旧态 vs 天蓝渐变新态）+ 居中 `→` 徽章 |
 | `agenda` | 经典 | 目录与议程 | 2–4 章卡片，`light` 用 `01 /` 文字号、`deep` 用实心蓝标 |
-| `statement` | 编辑式 | 核心观点宣言 | 无卡片 40pt 大字宣言 + 单段富文本关键词异色高亮 + 细线收尾 |
-| `hero-metric` | 编辑式 | 核心单指标突破 | 无卡片 88pt 主数值 + 30pt 单位混排 + 单一语义胶囊 + 45% 留白 |
-| `metric-ledger` | 编辑式 | 多维指标账单 | 3–6 行水平细线秩序 + 右对齐富文本数值 + 语义状态胶囊 |
-| `split-statement` | 编辑式 | 核心原则拆解 | 瑞士 16 列网格左宣言 + 垂直细线 + 右侧 2–4 条编号论点 |
-| `kpi-cards` | 经典 | 核心成果总览 | 3–4 枚大数字 KPI 缎面卡 + 下方要点拆解（无边线装饰条） |
-| `compare-columns` | 经典 | 多方案/模式对照 | 2–3 列五段连续纵向浅蓝渐变（无深蓝硬切冠头）+ 缎面子卡 |
-| `role-matrix` | 经典 | 多方职责矩阵 | 白瓷蓝核心 / 浅香槟协同 / 冷珠灰蓝兜底 + 图例 + 跨列虚线 |
+| `kpi-cards` | 经典 | KPI 与要点总览 | 3–4 枚大数字 KPI 缎面卡 + 下方要点拆解（无边线装饰条） |
 | `timeline` | 经典 | 阶段与路线图 | 3–5 阶段水平连线 + 白边圆形节点徽章 + 阶段详情卡 |
 | `summary` | 经典 | 结论与下一步 | `light` 浅蓝柔和底盘 / `deep` 深海蓝保护层 + 3 项行动卡 |
-| `closing-quote` | 收束 | 情绪收束结尾页 | 5 种构图 + 透明书法主标 + WCAG 自动渐变遮罩 + 双版本交付 |
+| `statement` | 编辑式 | 核心观点宣言 | 无卡片 40pt 大字宣言 + 单段富文本关键词异色高亮 + 细线收尾 |
+| `hero-metric` | 编辑式 | 单指标超大字 | 无卡片 88–108pt 主数值 + 单位混排 + 单一语义胶囊 + 45% 留白 |
+| `metric-ledger` | 编辑式 | 多维指标账单 | 3–6 行水平细线秩序 + 右对齐富文本数值 + 语义状态胶囊 |
+| `split-statement` | 编辑式 | 核心原则拆解 | 瑞士 16 列网格左宣言 + 垂直细线 + 右侧 2–4 条编号论点 |
+| `closing-quote` | 收束 | 情绪收束结尾页 | 5 种构图 + 暖金摄影 + 透明书法主标 + WCAG 自动渐变遮罩 + 双版本 |
 
 未明确指定风格时，默认采用 **浅蓝白（`light`）** 展开正文、**暖金自然光（`golden-photo`）** 承接结尾金句页。
 

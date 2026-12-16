@@ -225,6 +225,36 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
         add(f"actions[{i}].tag", act.get("tag"))
         add(f"actions[{i}].title", act.get("title"))
         add(f"actions[{i}].body", act.get("body"))
+    thesis = slide_spec.get("thesis")
+    if isinstance(thesis, dict):
+        add("thesis.eyebrow", thesis.get("eyebrow"))
+        add("thesis.title", thesis.get("title"))
+        add("thesis.muted_line", thesis.get("muted_line"))
+        add("thesis.note", thesis.get("note"))
+    for i, cd in enumerate(slide_spec.get("cards", []), start=1):
+        add(f"cards[{i}].value", cd.get("value"))
+        add(f"cards[{i}].unit", cd.get("unit"))
+        add(f"cards[{i}].label", cd.get("label"))
+        add(f"cards[{i}].note", cd.get("note"))
+    hero = slide_spec.get("hero")
+    if isinstance(hero, dict):
+        add("hero.badge", hero.get("badge"))
+        add("hero.value", hero.get("value"))
+        add("hero.unit", hero.get("unit"))
+        add("hero.label", hero.get("label"))
+        add("hero.note", hero.get("note"))
+    banner = slide_spec.get("banner")
+    if isinstance(banner, dict):
+        add("banner.text", banner.get("text"))
+    for side in ("before", "after"):
+        blk = slide_spec.get(side)
+        if isinstance(blk, dict):
+            add(f"{side}.tag", blk.get("tag"))
+            add(f"{side}.delta", blk.get("delta"))
+            add(f"{side}.value", blk.get("value"))
+            add(f"{side}.unit", blk.get("unit"))
+            add(f"{side}.subtitle", blk.get("subtitle"))
+            add(f"{side}.points", blk.get("points"))
     return out
 
 
