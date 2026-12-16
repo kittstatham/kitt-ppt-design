@@ -2,9 +2,9 @@
 
 # kitt-ppt-design
 
-**给 AI 用的高审美 PPT 设计 Skill：融合冷蓝实景封面、浅蓝白 Apple Bento 数据页、五段渐变对照列、三方职责矩阵、既有母版美化与暖金书法结尾，零依赖输出 14 种原生可编辑 PPTX。**
+**给 AI 用的高审美 PPT 设计 Skill：融合冷蓝实景封面、浅蓝白苹果风模板库、五段渐变对照列、三方职责矩阵、既有母版美化与暖金书法结尾，零依赖输出 20 种原生可编辑 PPTX。**
 
-[![Version](https://img.shields.io/badge/version-v3.2.0-1d4ed8?style=flat-square)](./SKILL.md)
+[![Version](https://img.shields.io/badge/version-v3.3.0-1d4ed8?style=flat-square)](./SKILL.md)
 [![Runtime](https://img.shields.io/badge/python-%E2%89%A53.9%20%2B%20Pillow-0f2a52?style=flat-square)](./SKILL.md)
 [![Dependencies](https://img.shields.io/badge/python--pptx%20dependency-0-059669?style=flat-square)](./scripts/build_ppt.py)
 [![License](https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square)](./LICENSE)
@@ -15,16 +15,24 @@
 
 直接让 AI 做汇报 PPT，经常出现版式杂乱带默认灰影、圆角变形、中文字体跨设备回退错位，或者把整页渲染成大图无法改字、结尾金句页缺乏情绪收束的问题。
 
-这个 Skill 的做法很简单：**把冷蓝实景摄影封面、浅蓝白 Apple Bento 数据展示、五段连续渐变重点列、三方职责矩阵、前后强对比、无卡片瑞士编辑式排版、暖金书法结尾金句页，与纯 Python 标准库 + Pillow 的原生 OOXML 富文本工具链收在一起**。无需安装 `python-pptx`，一份 JSON 即可组合全部 14 种页型，并由 14 项自动化体检、SHA-256 指纹绑定与多页 Contact Sheet 渲染兜底。
+这个 Skill 的做法很简单：**把冷蓝实景摄影封面、浅蓝白苹果设计风格模板库（开放横柱 / 六格 Bento / 开放三列能力 / 规格对照 / 非对称阶段叙事 / 极简章节过渡）、五段连续渐变重点列、三方职责矩阵、暖金书法结尾金句页，与纯 Python 标准库 + Pillow 的原生 OOXML 富文本工具链收在一起**。无需安装 `python-pptx` 或 `matplotlib`，一份 JSON 即可组合全部 20 种页型，并由自动化体检、SHA-256 指纹绑定与多页 Contact Sheet 渲染兜底。
 
 ## 效果预览
 
-**整套 6 页旗舰样稿视觉节奏总览（`--contact-sheet` 自动拼合：冷蓝实景封面 → Apple Bento 数据页 → 五段渐变对照列 → 三方职责矩阵 → 浅蓝白前后强对比 → 暖金书法收尾）**：
+**① 苹果风浅蓝白 6 页模板库 Contact Sheet（v3.3 新增：极简章节过渡 → 开放水平柱状图 → 真六格 Bento → 开放三列能力 → 关键规格对照 → 非对称阶段叙事）**：
 
 <p align="center">
-  <img src="examples/preview-contact-sheet.png" alt="kitt-ppt-design v3.2 整套 6 页旗舰样稿 Contact Sheet 总览" />
+  <img src="examples/preview-apple-contact-sheet.png" alt="kitt-ppt-design v3.3 苹果风浅蓝白 6 页模板库 Contact Sheet 总览" />
   <br />
-  <sub><strong>6 页 v3.2 旗舰融合样稿 Contact Sheet</strong> · 冷蓝摄影开场 + 4 页精致浅蓝白卡片与强对比 + 暖金书法收束 · <a href="./assets/kitt-ppt-showcase.pptx">下载 6 页样稿 (.pptx)</a></sub>
+  <sub><strong>6 页苹果风浅蓝白模板库</strong> · 严格数学比例 + 仅 2 处皇家蓝高饱和焦点 · <a href="./assets/kitt-apple-templates.pptx">下载苹果风样稿 (.pptx)</a></sub>
+</p>
+
+**② 旗舰融合 6 页汇报 Contact Sheet（冷蓝实景封面 → Apple Bento 数据页 → 五段渐变对照列 → 三方职责矩阵 → 浅蓝白前后强对比 → 暖金书法收尾）**：
+
+<p align="center">
+  <img src="examples/preview-contact-sheet.png" alt="kitt-ppt-design 旗舰 6 页样稿 Contact Sheet 总览" />
+  <br />
+  <sub><strong>6 页旗舰融合样稿 Contact Sheet</strong> · 冷蓝摄影开场 + 4 页精致浅蓝白卡片与强对比 + 暖金书法收束 · <a href="./assets/kitt-ppt-showcase.pptx">下载旗舰样稿 (.pptx)</a></sub>
 </p>
 
 **核心页型细节预览**（全部原生可编辑形状与富文本，零 `python-pptx` 依赖）：
@@ -62,7 +70,7 @@
 
 ## 能解决什么问题
 
-- **12 种页型打破 AI 卡片疲劳**：在深/浅蓝白封面、目录、KPI、五段渐变对照列、三方职责矩阵、路线图、行动收尾与书法金句页基础上，新增 **4 种无卡片编辑式页型**（`statement` / `hero-metric` / `metric-ledger` / `split-statement`），用 88pt 大字、细线与 45% 留白营造呼吸感。
+- **20 种原生页型覆盖全场景**：完整涵盖冷蓝实景封面、6 套全新苹果风浅蓝白模板（开放横柱、六格 Bento、开放三列能力、关键规格对照、非对称阶段叙事、极简章节过渡）、招牌五段渐变对照列、三方职责矩阵、前后强对比与暖金书法收尾。
 - **单段富文本 + 零灰影原生 OOXML**：零第三方 `python-pptx` 依赖，原生支持单段多样式富文本（超大数字+单位、主句关键词异色高亮）、清零主题默认灰影、只用 `#1D6EF5` 蓝色柔影、等比换算圆角，并为每个中文 run 双声明 `<a:ea>` + `<a:latin>`。
 - **既有企业 PPT 局部美化不毁母版**：支持保留原画布尺寸、企业母版底纹、动态页码与用户指定不改区，并通过 `--preserve-from` 对保留区 XML 做逐字节一致性校验。
 - **体检门禁 + Contact Sheet 总览兜底**：黑底白字书法图一键提取实心饱满 RGBA PNG 并自动光学对齐；交付前跑通全字段体检、SHA-256 指纹绑定与 `--contact-sheet` 整套多页视觉节奏总览。
@@ -80,19 +88,25 @@ flowchart LR
     C --> F["原生 OOXML 构建器"]
     D --> F
     E --> F
-    F --> G["12 项体检 + 渲染预览"]
+    F --> G["自动化体检 + Contact Sheet 渲染"]
     G -->|"通过"| H["交付原生可编辑 PPTX"]
     G -->|"拦截"| I["定位缺陷并修正"]
 ```
 
 ---
 
-## 14 种原生页型速查
+## 20 种原生页型速查
 
 | 页型 ID | 分类 | 适用场景 | 核心视觉配方 |
 |---|---|---|---|
 | `cover` | 封面 | 汇报开场 | 冷蓝大场景实景摄影首屏 / `light` 浅蓝缎面 / `deep` 瑞士深蓝栅格 |
-| `bento-grid` | 旗舰卡片 | 核心数据总览 | 浅蓝白 Apple Bento 非对称便当盒 + 原生进度条 + 皇家蓝焦点卡 + 墨蓝结论条 |
+| `apple-section-divider` | 苹果风 | 章节过渡 | 110pt `#1D6EF5` 超大编号 + 42pt 墨蓝章节名 + ≥60% 呼吸留白 |
+| `apple-bar-chart` | 苹果风 | 水平对比柱图 | 开放画布严格数学比例柱条 + 零网格线 + 单皇家蓝焦柱 |
+| `apple-bento-6` | 苹果风 | 全景 Bento 墙 | 真六格（30/40/30）+ 严格比例竖向增长柱趋势卡，纯浅蓝白 |
+| `apple-feature-open` | 苹果风 | 三大核心能力 | 开放三列排版（44pt 指标在上 + 零冗余边框徽章 + ≥45% 留白） |
+| `apple-spec-compare` | 苹果风 | 关键规格对照 | 左 35% 选型结论 + 右 65% 同维度规格对照 + 仅推荐列浅蓝渐变 |
+| `apple-stage-roadmap` | 苹果风 | 阶段叙事路线 | 30/40/30 非对称三阶段，仅当前阶段 40% 皇家蓝反白高亮 |
+| `bento-grid` | 旗舰卡片 | 核心数据总览 | 浅蓝白 Apple Bento 非对称便当盒 + 数学比例进度条 + 皇家蓝焦点卡 |
 | `compare-columns` | 旗舰卡片 | 多方案/模式对照 | 2–3 列五段连续纵向浅蓝渐变（无深蓝硬切冠头）+ 缎面子卡 |
 | `role-matrix` | 旗舰卡片 | 多方职责矩阵 | 白瓷蓝核心 / 浅香槟协同 / 冷珠灰蓝兜底 + 图例 + 跨列虚线 |
 | `contrast-split` | 旗舰卡片 | 改造前后强对比 | 浅蓝白双栏大数字反差（灰蓝旧态 vs 天蓝渐变新态）+ 居中 `→` 徽章 |
@@ -121,7 +135,7 @@ flowchart LR
 https://github.com/kittstatham/kitt-ppt-design
 装好后用它帮我做一套 4 页浅蓝白汇报 PPT：
 封面 + 双模式对照页 + 三方职责矩阵 +
-暖金摄影书法结尾金句页，跑完 12 项体检。
+暖金摄影书法结尾金句页，跑完自动化体检并输出 Contact Sheet。
 ```
 
 **日常使用：单页既有企业 PPT 局部美化**
@@ -148,8 +162,8 @@ https://github.com/kittstatham/kitt-ppt-design
 
 ```text
 kitt-ppt-design/
-├── SKILL.md                           # Skill 主入口：3 大模式、12 种页型与铁律
-├── DESIGN.md                          # 机读设计契约：蓝白双风格、编辑式字阶与金句 Token
+├── SKILL.md                           # Skill 主入口：3 大模式、20 种页型与铁律
+├── DESIGN.md                          # 机读设计契约：蓝白双风格、苹果风模板与金句 Token
 ├── README.md
 ├── LICENSE                            # MIT 许可
 ├── references/
@@ -160,20 +174,26 @@ kitt-ppt-design/
 │   └── prompt-recipes.md              # 负空间背景 + 黑底白字书法生图配方
 ├── scripts/
 │   ├── ooxml_core.py                  # 纯标准库 + Pillow 原生 OOXML 与富文本底层内核
-│   ├── build_ppt.py                   # 12 页型全能 PPTX 构建器（含双版本输出）
+│   ├── build_ppt.py                   # 20 页型全能 PPTX 构建器（含 Pillow 测宽与数学比例护栏）
 │   ├── restyle_slide.py               # 既有企业 PPT 指定页局部美化（保母版与保留区）
-│   ├── audit_ppt.py                   # 自动化体检门禁 + SHA-256 指纹 + Contact Sheet 拼图
+│   ├── audit_ppt.py                   # 自动化体检门禁 + 分列归属核验 + SHA-256 + Contact Sheet
 │   ├── extract_calligraphy.py         # 书法透明图提取、实心化与安全留白修复
 │   ├── build_quote_pptx.py            # 兼容入口（默认 closing-quote）
 │   └── audit_quote_pptx.py            # 兼容入口（转发至 audit_ppt.py）
 ├── assets/
-│   ├── kitt-ppt-showcase.pptx         # 6 页 v3.1 深蓝瑞士封面 + 编辑式页型 + 书法收尾样稿
+│   ├── kitt-apple-templates.pptx      # 6 页 v3.3 苹果风浅蓝白独立模板库样稿
+│   ├── kitt-ppt-showcase.pptx         # 6 页冷蓝实景封面 + Bento/对照/矩阵 + 书法收尾样稿
 │   ├── closing-quote-calligraphy.pptx # 3 页书法透明图版结尾样页
 │   └── closing-quote-samples.pptx     # 3 页全文本可编辑结尾样页
 └── examples/
-    ├── full-deck-spec.json            # 覆盖全部 12 种页型的完整示例 Spec
+    ├── apple-templates-spec.json      # 6 页苹果风独立模板库同版 Spec
+    ├── full-deck-spec.json            # 覆盖 14 种经典与编辑式页型的完整示例 Spec
     ├── sample-spec.json               # 结尾金句页示例 Spec
-    ├── preview-contact-sheet.png      # 6 页整套视觉节奏 Contact Sheet 预览图
+    ├── preview-apple-contact-sheet.png # 6 页苹果风模板库 Contact Sheet 预览图
+    ├── preview-contact-sheet.png      # 6 页旗舰融合样稿 Contact Sheet 预览图
+    ├── preview-photo-cover.png        # 冷蓝大场景实景摄影封面预览图
+    ├── preview-bento-grid.png         # 浅蓝白 Apple Bento 数据总览预览图
+    ├── preview-contrast-split.png     # 浅蓝白前后强对比预览图
     ├── preview-hero-metric.png        # 无卡片超大数字指标页预览图
     ├── preview-metric-ledger.png      # 无卡片纵向指标账单页预览图
     ├── preview-split-statement.png    # 瑞士网格左右观点分屏页预览图

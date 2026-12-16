@@ -1,4 +1,4 @@
-# DESIGN.md — Kitt PPT Design 统一设计契约 (v3.2)
+# DESIGN.md — Kitt PPT Design 统一设计契约 (v3.3)
 
 ## 1. Design Identity
 - **Name**: `kitt-ppt-design`
@@ -53,12 +53,18 @@ colors:
 | `ink-minimal` | `#F5F5F0` | `#E2E8F0` | `#D97706` | `#0F172A` | 极简暗调、人文与管理金句 |
 | `ink-light` | `#0F172A` | `#334155` | `#B45309` | `#F8FAFC` | 留白浅色摄影、宣纸水墨品牌 |
 
-## 4. Slide Types & Geometry (14 Native Types)
+## 4. Slide Types & Geometry (20 Native Types)
 
 | Type ID | 模式 | 核心用途 |
 |---|---|---|
 | `cover` | `photo` / `light` / `deep` | 封面页（冷蓝大场景实景摄影首屏 / 浅蓝白缎面 / 深蓝白瑞士栅格） |
-| `bento-grid` | `light` | 浅蓝白 Apple Bento 非对称数据总览（白瓷卡 + 原生进度条 + 皇家蓝焦点卡 + 墨蓝结论条） |
+| `apple-section-divider` | `light` | 苹果极简大字章节过渡页（110pt `#1D6EF5` 编号 + ≥60% 负空间） |
+| `apple-bar-chart` | `light` | 苹果开放式水平对比柱状图（严格数学比例、零网格线、单皇家蓝焦柱） |
+| `apple-bento-6` | `light` | 真六格纯浅蓝白 Bento 全景墙（30/40/30 + 严格比例竖向趋势柱） |
+| `apple-feature-open` | `light` | 苹果开放式三列能力页（44pt 量化指标在上 + 零多余边框 + ≥45% 留白） |
+| `apple-spec-compare` | `light` | 苹果关键规格对照页（左 35% 结论 + 右 65% 同维度规格 + 仅推荐列浅蓝渐变） |
+| `apple-stage-roadmap` | `light` | 非对称 30/40/30 阶段叙事路线图（仅当前阶段 40% 皇家蓝反白高亮） |
+| `bento-grid` | `light` | 浅蓝白 Apple Bento 非对称数据总览（白瓷卡 + 数学比例进度条 + 皇家蓝焦点卡） |
 | `compare-columns` | `light` | 2–3 列同级重点列五段连续渐变对照 + 缎面子卡 |
 | `role-matrix` | `light` | 三方角色职责矩阵 + 图例 + 跨列浅蓝虚线扫读 |
 | `contrast-split` | `light` | 浅蓝白前后强对比页（灰蓝旧态 vs 天蓝渐变新态 + 居中 `→` 徽章） |

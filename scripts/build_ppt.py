@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""All-in-one 16:9 OOXML PPTX builder (stdlib + Pillow only) for kitt-ppt-design v3.0.1.
+"""All-in-one 16:9 OOXML PPTX builder (stdlib + Pillow only) for kitt-ppt-design v3.3.0.
 
 Enforces:
   - Strict capacity & schema validation (zero silent truncation of business content).
   - Full XML escaping (text + attributes) and pre-write XML parse verification.
-  - Dynamic badge/title width allocation and minimum card height checks.
-  - Full backward compatibility with v2.0 closing-quote specs (`theme`, `title_font`, `body_font`, `bg_contrast_p10`).
+  - Real Pillow-measured pill/text width allocation, math-true chart scaling, and minimum card height checks.
+  - Full backward compatibility with v2.0–v3.2 specs across all 20 native slide types.
 """
 
 from __future__ import annotations
@@ -14,7 +14,9 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from PIL import ImageFont
 
 from ooxml_core import (
     DEFAULT_FONT,
@@ -42,6 +44,50 @@ from ooxml_core import (
 )
 
 VALID_STYLES = {"light", "deep"}
+
+_FONT_CANDIDATES = (
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
+    "/System/Library/Fonts/STHeiti Medium.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+)
+_FONT_CACHE: Dict[int, Optional[ImageFont.FreeTypeFont]] = {}
+
+
+def measure_text_width_in(text: str, font_size_pt: float) -> float:
+    """Measure real rendered text width in inches via Pillow FreeType (+10% safety margin), with CJK-aware fallback."""
+    if not text:
+        return 0.0
+    px_sz = max(8, int(round(font_size_pt)))
+    if px_sz not in _FONT_CACHE:
+        loaded: Optional[ImageFont.FreeTypeFont] = None
+        for fp in _FONT_CANDIDATES:
+            if Path(fp).exists():
+                try:
+                    loaded = ImageFont.truetype(fp, px_sz)
+                    break
+                except Exception:
+                    continue
+        _FONT_CACHE[px_sz] = loaded
+    ft = _FONT_CACHE[px_sz]
+    if ft is not None:
+        try:
+            bbox = ft.getbbox(text)
+            w_pt = max(0, bbox[2] - bbox[0])
+            return (w_pt / 72.0) * 1.10
+        except Exception:
+            pass
+    # CJK-aware fallback when system font is unavailable
+    em = font_size_pt / 72.0
+    total = sum(em * 1.05 if ord(ch) > 127 else em * 0.60 for ch in text)
+    return total * 1.10
+
+
+def measure_pill_width_in(text: str, font_size_pt: float, min_w: float, max_w: float, pad_in: float = 0.36) -> float:
+    """Compute pill width from real text measurement; raise ValueError if text overflows max_w."""
+    req = measure_text_width_in(text, font_size_pt) + pad_in
+    if req > max_w + 0.02:
+        raise ValueError(f"Pill text {text!r} requires {req:.2f}\" (exceeds max {max_w:.2f}\"). Shorten badge text.")
+    return max(min_w, min(max_w, req))
 
 BW = {
     "primary": "1D6EF5",
@@ -224,6 +270,62 @@ def validate_slide_capacity(slide_idx: int, stype: str, slide: Dict[str, Any]) -
             if not isinstance(blk, dict) or not str(blk.get("value", "")).strip():
                 raise ValueError(f"Slide {slide_idx} (contrast-split): '{side}.value' must be non-empty.")
             check_bounds(f"{side}.points", blk.get("points", []), 1, 4)
+    elif stype == "apple-section-divider":
+        if not str(slide.get("title", "")).strip():
+            raise ValueError(f"Slide {slide_idx} (apple-section-divider): 'title' must be non-empty.")
+    elif stype == "apple-bar-chart":
+        bars = slide.get("bars", [])
+        check_bounds("bars", bars, 2, 6)
+        hi_cnt = sum(1 for b in bars if b.get("highlight"))
+        if hi_cnt > 1:
+            raise ValueError(f"Slide {slide_idx} (apple-bar-chart): at most 1 bar may set highlight=true (got {hi_cnt}).")
+        vals: List[float] = []
+        for bi, b in enumerate(bars, start=1):
+            v = b.get("numeric")
+            if not isinstance(v, (int, float)) or v < 0:
+                raise ValueError(f"Slide {slide_idx} (apple-bar-chart): bars[{bi}].numeric must be a number >= 0.")
+            vals.append(float(v))
+        if max(vals) <= 0:
+            raise ValueError(f"Slide {slide_idx} (apple-bar-chart): all bar numeric values are 0; at least one positive value is required.")
+    elif stype == "apple-bento-6":
+        metrics = slide.get("metrics", [])
+        check_bounds("metrics", metrics, 4, 4)
+        trend = slide.get("trend", {})
+        t_bars = trend.get("bars", []) if isinstance(trend, dict) else []
+        check_bounds("trend.bars", t_bars, 2, 4)
+        t_vals = []
+        for ti, tb in enumerate(t_bars, start=1):
+            v = tb.get("numeric")
+            if not isinstance(v, (int, float)) or v < 0:
+                raise ValueError(f"Slide {slide_idx} (apple-bento-6): trend.bars[{ti}].numeric must be >= 0.")
+            t_vals.append(float(v))
+        if max(t_vals) <= 0:
+            raise ValueError(f"Slide {slide_idx} (apple-bento-6): trend.bars must contain at least one positive value.")
+    elif stype == "apple-feature-open":
+        check_bounds("features", slide.get("features", []), 2, 3)
+    elif stype == "apple-spec-compare":
+        dims = slide.get("dimensions", [])
+        opts = slide.get("options", [])
+        check_bounds("dimensions", dims, 2, 5)
+        check_bounds("options", opts, 2, 3)
+        rec_cnt = sum(1 for o in opts if o.get("recommended"))
+        if rec_cnt > 1:
+            raise ValueError(f"Slide {slide_idx} (apple-spec-compare): at most 1 option may set recommended=true (got {rec_cnt}).")
+        for oi, o in enumerate(opts, start=1):
+            specs = o.get("specs", [])
+            if len(specs) != len(dims):
+                raise ValueError(
+                    f"Slide {slide_idx} (apple-spec-compare): options[{oi}].specs has {len(specs)} items "
+                    f"but {len(dims)} dimensions are declared."
+                )
+    elif stype == "apple-stage-roadmap":
+        stages = slide.get("stages", [])
+        check_bounds("stages", stages, 3, 3)
+        act_cnt = sum(1 for st in stages if st.get("active"))
+        if act_cnt > 1:
+            raise ValueError(f"Slide {slide_idx} (apple-stage-roadmap): at most 1 stage may set active=true (got {act_cnt}).")
+        for si, st in enumerate(stages, start=1):
+            check_bounds(f"stages[{si}].deliverables", st.get("deliverables", []), 1, 2)
 
 
 def add_standard_header(
@@ -1465,7 +1567,10 @@ def build_bento_grid(slide: Dict[str, Any], style: str, font: str, slide_no: int
     grid_y = top + 0.06
     banner = slide.get("banner")
     has_banner = isinstance(banner, dict) and bool(str(banner.get("text", "")).strip())
-    grid_h = 3.86 if has_banner else 4.74
+    max_y = 6.56 if slide.get("footer") else 6.84
+    grid_h = (max_y - grid_y - 0.98) if has_banner else (max_y - grid_y)
+    if grid_h < 3.20:
+        raise ValueError(f"Slide {slide_no} (bento-grid): insufficient vertical space ({grid_h:.2f}\"); omit lead or banner.")
 
     # 1. Left Hero Thesis Card (38% width)
     thesis = slide.get("thesis", {})
@@ -1529,28 +1634,38 @@ def build_bento_grid(slide: Dict[str, Any], style: str, font: str, slide_no: int
         )
         c_val = str(cd.get("value", "")).strip()
         c_unit = str(cd.get("unit", "")).strip()
-        c_runs: List[Dict[str, object]] = [{"text": c_val, "size_pt": 32.0 if n_cards <= 2 else 24.0, "color_hex": BW["link"], "bold": True}]
-        if c_unit:
-            c_runs.append({"text": f" {c_unit}" if c_unit.isascii() else c_unit, "size_pt": 14.5, "color_hex": BW["ink"], "bold": True})
-        shapes.append(
-            xml_rich_textbox(seq.next(), f"指标数值-{idx}", [c_runs], (mx + 0.24, cy + 0.16, mw - 0.48, 0.60), default_font=font, align="l", anchor="ctr")
-        )
         c_lbl = str(cd.get("label", "")).strip()
-        shapes.append(
-            xml_textbox(seq.next(), f"指标名称-{idx}", c_lbl, (mx + 0.24, cy + 0.78, mw - 0.48, 0.30), font_name=font, font_size_pt=13.0, color_hex=BW["ink"], bold=True, anchor="ctr")
-        )
         c_note = str(cd.get("note", "")).strip()
-        if c_note:
-            shapes.append(
-                xml_textbox(seq.next(), f"指标说明-{idx}", c_note, (mx + 0.24, cy + 1.08, mw - 0.48, 0.28), font_name=font, font_size_pt=10.5, color_hex=BW["muted"], anchor="ctr")
-            )
         pct = cd.get("pct")
-        if isinstance(pct, (int, float)) and 0 < pct <= 100:
+        has_pct = isinstance(pct, (int, float)) and 0 <= pct <= 100
+        if ch < 1.56 and c_note and has_pct:
+            raise ValueError(
+                f"Slide {slide_no} (bento-grid): 3 stacked cards leave {ch:.2f}\" per card, insufficient for both 'note' and 'pct' bar. "
+                "Use <=2 cards or omit 'note' / 'pct'."
+            )
+        val_h = 0.44 if ch < 1.50 else 0.58
+        lbl_y = cy + (0.56 if ch < 1.50 else 0.78)
+        c_runs: List[Dict[str, object]] = [{"text": c_val, "size_pt": 32.0 if n_cards <= 2 else 22.0, "color_hex": BW["link"], "bold": True}]
+        if c_unit:
+            c_runs.append({"text": f" {c_unit}" if c_unit.isascii() else c_unit, "size_pt": 14.5 if n_cards <= 2 else 12.0, "color_hex": BW["ink"], "bold": True})
+        shapes.append(
+            xml_rich_textbox(seq.next(), f"指标数值-{idx}", [c_runs], (mx + 0.24, cy + 0.12, mw - 0.48, val_h), default_font=font, align="l", anchor="ctr")
+        )
+        shapes.append(
+            xml_textbox(seq.next(), f"指标名称-{idx}", c_lbl, (mx + 0.24, lbl_y, mw - 0.48, 0.28), font_name=font, font_size_pt=12.5 if ch < 1.50 else 13.0, color_hex=BW["ink"], bold=True, anchor="ctr")
+        )
+        if c_note:
+            note_y = lbl_y + 0.30
+            shapes.append(
+                xml_textbox(seq.next(), f"指标说明-{idx}", c_note, (mx + 0.24, note_y, mw - 0.48, 0.28), font_name=font, font_size_pt=10.5, color_hex=BW["muted"], anchor="ctr")
+            )
+        if has_pct:
             bar_w = mw - 0.48
-            bar_y = cy + ch - 0.28
+            bar_y = cy + ch - 0.24
             fill_col = {"success": "146A45", "warning": "D97706", "blue": BW["primary"]}.get(cd.get("tone", "blue"), BW["primary"])
             shapes.append(xml_shape(seq.next(), f"进度轨-{idx}", (mx + 0.24, bar_y, bar_w, 0.08), prst="roundRect", radius_in=0.04, fill_xml=xml_solid_fill("DCE8FA")))
-            shapes.append(xml_shape(seq.next(), f"进度条-{idx}", (mx + 0.24, bar_y, max(0.18, bar_w * (float(pct) / 100.0)), 0.08), prst="roundRect", radius_in=0.04, fill_xml=xml_solid_fill(fill_col)))
+            if float(pct) > 0:
+                shapes.append(xml_shape(seq.next(), f"进度条-{idx}", (mx + 0.24, bar_y, bar_w * (float(pct) / 100.0), 0.08), prst="roundRect", radius_in=0.04, fill_xml=xml_solid_fill(fill_col)))
 
     # 3. Right Focal High-Saturation Blue Gradient Hero Card (32% width)
     hero = slide.get("hero", {})
@@ -1659,7 +1774,7 @@ def build_contrast_split(slide: Dict[str, Any], style: str, font: str, slide_no:
         )
     )
     b_tag = str(before.get("tag", "改造前")).strip()
-    bw_l = max(1.15, min(2.80, len(b_tag) * 0.14 + 0.50))
+    bw_l = measure_pill_width_in(b_tag, 11.0, 1.15, pw - 0.68)
     shapes.append(xml_pill_badge(seq.next(), "左卡标签", b_tag, (left_x + 0.34, py + 0.30, bw_l, 0.32), "E6ECF5", "4A6288", "C6D3E5", font_name=font, font_size_pt=11.0))
 
     b_val = str(before.get("value", "")).strip()
@@ -1714,13 +1829,18 @@ def build_contrast_split(slide: Dict[str, Any], style: str, font: str, slide_no:
         )
     )
     a_tag = str(after.get("tag", "改造后")).strip()
-    bw_r = max(1.15, min(2.60, len(a_tag) * 0.14 + 0.50))
+    a_delta = str(after.get("delta", "")).strip()
+    avail_pill_w = pw - 0.68
+    if a_delta:
+        bw_r = measure_pill_width_in(a_tag, 11.0, 1.15, avail_pill_w * 0.55)
+        dw = measure_pill_width_in(a_delta, 10.5, 1.15, avail_pill_w - bw_r - 0.18)
+    else:
+        bw_r = measure_pill_width_in(a_tag, 11.0, 1.15, avail_pill_w)
+        dw = 0.0
     shapes.append(xml_pill_badge(seq.next(), "右卡标签", a_tag, (right_x + 0.34, py + 0.30, bw_r, 0.32), "FFFFFF", BW["link"], "A5C7FA", font_name=font, font_size_pt=11.0))
 
-    a_delta = str(after.get("delta", "")).strip()
     if a_delta:
         d_bg, d_fg, d_ln = SEMANTIC_BADGES.get(after.get("tone", "success"), SEMANTIC_BADGES["success"])
-        dw = max(1.20, min(2.30, len(a_delta) * 0.13 + 0.48))
         shapes.append(xml_pill_badge(seq.next(), "右卡增幅", a_delta, (right_x + pw - 0.34 - dw, py + 0.30, dw, 0.32), d_bg, d_fg, d_ln, font_name=font, font_size_pt=10.5))
 
     a_val = str(after.get("value", "")).strip()
@@ -1738,6 +1858,377 @@ def build_contrast_split(slide: Dict[str, Any], style: str, font: str, slide_no:
     a_pts = after.get("points", [])
     a_body = "\n".join(f"•  {p}" for p in a_pts)
     shapes.append(xml_textbox(seq.next(), "右卡要点", a_body, (right_x + 0.34, py + 2.82, pw - 0.68, ph - 3.04), font_name=font, font_size_pt=13.5, color_hex=BW["ink"], line_spacing_pct=158000, anchor="t"))
+
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
+def build_apple_section_divider(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Apple Keynote inspired minimalist light blue-white section divider (>=60% negative space)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+
+    num = str(slide.get("number", f"{slide_no:02d}")).strip()
+    title = str(slide.get("title", "")).strip()
+    subtitle = str(slide.get("subtitle", "")).strip()
+
+    shapes.append(
+        xml_textbox(seq.next(), "页码", f"{slide_no:02d} / {total:02d}", (11.15, 0.58, 1.43, 0.32), font_name=font, font_size_pt=11.0, color_hex=BW["muted"], align="r", anchor="ctr")
+    )
+    # 110pt primary blue number passes WCAG >= 3.0 on light blue-white canvas
+    shapes.append(
+        xml_textbox(seq.next(), "章节编号", num, (1.05, 1.58, 3.60, 1.65), font_name=font, font_size_pt=110.0, color_hex=BW["primary"], bold=True, anchor="ctr")
+    )
+    shapes.append(
+        xml_textbox(seq.next(), "章节主标题", title, (1.05, 3.38, 7.60, 0.95), font_name=font, font_size_pt=42.0, color_hex=BW["ink"], bold=True, line_spacing_pct=118000, anchor="t")
+    )
+    if subtitle:
+        shapes.append(
+            xml_textbox(seq.next(), "章节副标题", subtitle, (1.05, 4.46, 7.40, 0.65), font_name=font, font_size_pt=16.5, color_hex=BW["muted"], line_spacing_pct=140000, anchor="t")
+        )
+
+    # Optional dynamic chapter progress indicator (omitted unless step & total_steps provided)
+    step = slide.get("step")
+    total_steps = slide.get("total_steps")
+    if isinstance(step, int) and isinstance(total_steps, int) and 1 <= step <= total_steps <= 8:
+        seg_gap = 0.14
+        bar_total_w = min(4.20, total_steps * 0.95)
+        seg_w = (bar_total_w - seg_gap * (total_steps - 1)) / total_steps
+        for i in range(1, total_steps + 1):
+            sx = 1.05 + (i - 1) * (seg_w + seg_gap)
+            col = BW["primary"] if i == step else "D0E2FA"
+            shapes.append(xml_shape(seq.next(), f"章节进度-{i}", (sx, 5.62, seg_w, 0.08), prst="roundRect", radius_in=0.04, fill_xml=xml_solid_fill(col)))
+
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
+def build_apple_bar_chart(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Apple Keynote inspired open-canvas horizontal bar comparison (math-true proportional widths, single royal-blue focal bar)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    top = add_standard_header(shapes, seq, slide, font, slide_no, total, draw_divider=False)
+
+    bars = slide.get("bars", [])
+    n = len(bars)
+    max_val = max(float(b["numeric"]) for b in bars)
+
+    y_start = top + 0.36
+    avail_h = (6.46 if slide.get("footer") else 6.76) - y_start
+    row_h = avail_h / n
+    bar_h = min(0.34, max(0.24, row_h * 0.36))
+
+    # 18% label / 64% bar / 18% value across 11.83"
+    lbl_x, lbl_w = 0.75, 2.05
+    bar_x, bar_w = 2.98, 7.35
+    val_x, val_w = 10.50, 2.08
+
+    for idx, b in enumerate(bars, start=1):
+        cy = y_start + (idx - 1) * row_h + row_h / 2.0
+        is_hi = bool(b.get("highlight"))
+        lbl_col = BW["link"] if is_hi else BW["ink"]
+        val_col = BW["link"] if is_hi else BW["muted"]
+        shapes.append(
+            xml_textbox(seq.next(), f"柱图标签-{idx}", str(b.get("label", "")), (lbl_x, cy - 0.22, lbl_w, 0.44), font_name=font, font_size_pt=14.5, color_hex=lbl_col, bold=True, anchor="ctr")
+        )
+        # Subtle track + strictly proportional bar (0 draws no fill; no artificial min-width distortion)
+        shapes.append(
+            xml_shape(seq.next(), f"柱图轨道-{idx}", (bar_x, cy - bar_h / 2.0, bar_w, bar_h), prst="roundRect", radius_in=0.06, fill_xml=xml_solid_fill("E4EEFC"))
+        )
+        num_v = float(b["numeric"])
+        if num_v > 0:
+            fw = bar_w * (num_v / max_val)
+            fill_xml = (
+                xml_gradient_fill([(0, "092B7A", None), (52, "1248B8", None), (100, "1D5ED6", None)], 0.0)
+                if is_hi
+                else xml_solid_fill("B2C6E0")
+            )
+            eff_xml = xml_blue_shadow("1D6EF5", 14, 12, 3.0) if is_hi else ""
+            shapes.append(
+                xml_shape(seq.next(), f"柱图条-{idx}", (bar_x, cy - bar_h / 2.0, fw, bar_h), prst="roundRect", radius_in=0.06, fill_xml=fill_xml, effect_xml=eff_xml)
+            )
+        shapes.append(
+            xml_textbox(seq.next(), f"柱图数值-{idx}", str(b.get("value", num_v)), (val_x, cy - 0.24, val_w, 0.48), font_name=font, font_size_pt=18.0 if is_hi else 16.0, color_hex=val_col, bold=True, align="l", anchor="ctr")
+        )
+
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
+def build_apple_bento_6(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """True 6-block pure Light Blue-White Bento grid (30% thesis + 40% 2x2 metrics + 30% math-true vertical trend card)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    top = add_standard_header(shapes, seq, slide, font, slide_no, total, draw_divider=False)
+
+    gy = top + 0.10
+    gh = (6.52 if slide.get("footer") else 6.80) - gy
+    gap = 0.22
+    usable_w = 11.83 - 2 * gap  # 11.39"
+    lw = round(usable_w * 0.30, 3)  # 3.417"
+    mw = round(usable_w * 0.40, 3)  # 4.556"
+    rw = round(usable_w - lw - mw, 3)  # 3.417"
+    lx = 0.75
+    mx = lx + lw + gap
+    rx = mx + mw + gap
+
+    # Block 1: Left 30% Thesis Card (folds conclusion cleanly inside)
+    thesis = slide.get("thesis", {})
+    shapes.append(
+        xml_shape(seq.next(), "六格宣言卡", (lx, gy, lw, gh), prst="roundRect", radius_in=0.22, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line(BW["border_soft"], 1.1), effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5))
+    )
+    t_title = str(thesis.get("title", "")).strip()
+    t_muted = str(thesis.get("muted_line", "")).strip()
+    p_runs: List[List[Dict[str, object]]] = []
+    for ln in [x for x in t_title.split("\n") if x.strip()]:
+        p_runs.append([{"text": ln, "size_pt": 25.0, "color_hex": BW["ink"], "bold": True}])
+    if t_muted:
+        p_runs.append([{"text": t_muted, "size_pt": 23.0, "color_hex": BW["muted"], "bold": True}])
+    if p_runs:
+        shapes.append(
+            xml_rich_textbox(seq.next(), "宣言正文", p_runs, (lx + 0.28, gy + 0.34, lw - 0.56, 2.35), default_font=font, align="l", line_spacing_pct=124000, anchor="t", spc_aft_pt=4.0)
+        )
+    t_note = str(thesis.get("note", "")).strip()
+    if t_note:
+        shapes.append(
+            xml_shape(seq.next(), "宣言分割线", (lx + 0.28, gy + gh - 1.24, lw - 0.56, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill(BW["line"]))
+        )
+        shapes.append(
+            xml_textbox(seq.next(), "宣言结论", t_note, (lx + 0.28, gy + gh - 1.10, lw - 0.56, 0.86), font_name=font, font_size_pt=12.0, color_hex=BW["muted"], line_spacing_pct=140000, anchor="t")
+        )
+
+    # Blocks 2-5: Middle 40% 2x2 Metric Tiles (1 figure + <=8-char label per tile, pure blue-white)
+    metrics = slide.get("metrics", [])
+    tile_w = (mw - gap) / 2.0
+    tile_h = (gh - gap) / 2.0
+    for idx, m in enumerate(metrics, start=1):
+        r, c = divmod(idx - 1, 2)
+        tx = mx + c * (tile_w + gap)
+        ty = gy + r * (tile_h + gap)
+        shapes.append(
+            xml_shape(seq.next(), f"六格指标卡-{idx}", (tx, ty, tile_w, tile_h), prst="roundRect", radius_in=0.20, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line(BW["border_soft"], 1.1), effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5))
+        )
+        m_val = str(m.get("value", "")).strip()
+        m_unit = str(m.get("unit", "")).strip()
+        val_pt = 32.0 if idx == 1 else 28.0
+        runs: List[Dict[str, object]] = [{"text": m_val, "size_pt": val_pt, "color_hex": BW["link"], "bold": True}]
+        if m_unit:
+            runs.append({"text": f" {m_unit}" if m_unit.isascii() else m_unit, "size_pt": 13.5, "color_hex": BW["ink"], "bold": True})
+        shapes.append(
+            xml_rich_textbox(seq.next(), f"六格数值-{idx}", [runs], (tx + 0.22, ty + 0.36, tile_w - 0.44, 0.72), default_font=font, align="l", anchor="ctr")
+        )
+        shapes.append(
+            xml_textbox(seq.next(), f"六格名称-{idx}", str(m.get("label", "")), (tx + 0.22, ty + tile_h - 0.66, tile_w - 0.44, 0.40), font_name=font, font_size_pt=13.5, color_hex=BW["ink"], bold=True, anchor="ctr")
+        )
+
+    # Block 6: Right 30% Vertical Growth Trend Card (strict math ratio, solid #1554B0 peak bar)
+    trend = slide.get("trend", {})
+    shapes.append(
+        xml_shape(seq.next(), "六格趋势卡", (rx, gy, rw, gh), prst="roundRect", radius_in=0.22, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line(BW["border_soft"], 1.1), effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5))
+    )
+    shapes.append(
+        xml_textbox(seq.next(), "趋势标题", str(trend.get("title", "阶段趋势")), (rx + 0.26, gy + 0.28, rw - 1.35, 0.32), font_name=font, font_size_pt=13.0, color_hex=BW["ink"], bold=True, anchor="ctr")
+    )
+    t_badge = str(trend.get("badge", "")).strip()
+    if t_badge:
+        shapes.append(
+            xml_textbox(seq.next(), "趋势倍数", t_badge, (rx + rw - 1.15, gy + 0.26, 0.90, 0.36), font_name=font, font_size_pt=16.0, color_hex=BW["link"], bold=True, align="r", anchor="ctr")
+        )
+    t_bars = trend.get("bars", [])
+    tb_n = len(t_bars)
+    tb_max = max(float(tb["numeric"]) for tb in t_bars)
+    chart_x = rx + 0.28
+    chart_w = rw - 0.56
+    chart_bottom = gy + gh - 0.62
+    chart_max_h = gh - 1.82
+    tb_gap = 0.16
+    tb_w = (chart_w - tb_gap * (tb_n - 1)) / tb_n
+    for bi, tb in enumerate(t_bars, start=1):
+        bx = chart_x + (bi - 1) * (tb_w + tb_gap)
+        v = float(tb["numeric"])
+        bh = chart_max_h * (v / tb_max) if v > 0 else 0.0
+        is_peak = bi == tb_n
+        if bh > 0:
+            col = BW["link"] if is_peak else "C0D8FA"
+            shapes.append(
+                xml_shape(seq.next(), f"趋势竖柱-{bi}", (bx, chart_bottom - bh, tb_w, bh), prst="roundRect", radius_in=0.07, fill_xml=xml_solid_fill(col))
+            )
+        shapes.append(
+            xml_textbox(seq.next(), f"趋势柱值-{bi}", str(tb.get("value", v)), (bx - 0.06, chart_bottom - bh - 0.32, tb_w + 0.12, 0.28), font_name=font, font_size_pt=11.0, color_hex=BW["link"] if is_peak else BW["muted"], bold=True, align="ctr", anchor="b")
+        )
+        shapes.append(
+            xml_textbox(seq.next(), f"趋势柱标-{bi}", str(tb.get("label", "")), (bx - 0.06, chart_bottom + 0.10, tb_w + 0.12, 0.30), font_name=font, font_size_pt=11.0, color_hex=BW["ink"] if is_peak else BW["muted"], bold=is_peak, align="ctr", anchor="t")
+        )
+
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
+def build_apple_feature_open(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Apple Keynote inspired open 3-column feature layout (no boxes/badges/dividers, >=45% whitespace)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    top = add_standard_header(shapes, seq, slide, font, slide_no, total, draw_divider=False)
+
+    feats = slide.get("features", [])
+    n = len(feats)
+    gap = 0.44
+    cw = (11.83 - gap * (n - 1)) / n
+    y0 = top + 0.72
+
+    for idx, f in enumerate(feats, start=1):
+        cx = 0.75 + (idx - 1) * (cw + gap)
+        val = str(f.get("value", "")).strip()
+        unit = str(f.get("unit", "")).strip()
+        runs: List[Dict[str, object]] = [{"text": val, "size_pt": 44.0, "color_hex": BW["link"], "bold": True}]
+        if unit:
+            runs.append({"text": f" {unit}" if unit.isascii() else unit, "size_pt": 20.0, "color_hex": BW["ink"], "bold": True})
+        shapes.append(
+            xml_rich_textbox(seq.next(), f"能力指标-{idx}", [runs], (cx, y0, cw, 0.88), default_font=font, align="l", anchor="ctr")
+        )
+        shapes.append(
+            xml_textbox(seq.next(), f"能力标题-{idx}", str(f.get("title", "")), (cx, y0 + 1.06, cw, 0.44), font_name=font, font_size_pt=19.0, color_hex=BW["ink"], bold=True, anchor="ctr")
+        )
+        shapes.append(
+            xml_textbox(seq.next(), f"能力说明-{idx}", str(f.get("desc", "")), (cx, y0 + 1.62, cw, 1.35), font_name=font, font_size_pt=13.5, color_hex=BW["muted"], line_spacing_pct=148000, anchor="t")
+        )
+
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
+def build_apple_spec_compare(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Apple Specs Comparison: left 35% selection thesis + right 65% aligned multi-dimension spec columns (only recommended tinted)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    top = add_standard_header(shapes, seq, slide, font, slide_no, total, draw_divider=False)
+
+    gy = top + 0.14
+    gh = (6.52 if slide.get("footer") else 6.80) - gy
+    col_gap = 0.28
+    usable_w = 11.83 - col_gap
+    lw = round(usable_w * 0.34, 3)
+    rw = round(usable_w - lw, 3)
+    lx = 0.75
+    rx = lx + lw + col_gap
+
+    # Left 35% executive selection thesis (open typography, no heavy box)
+    l_title = str(slide.get("thesis_title", "")).strip()
+    l_body = str(slide.get("thesis_body", "")).strip()
+    shapes.append(
+        xml_textbox(seq.next(), "选型主结论", l_title, (lx, gy + 0.55, lw, 1.55), font_name=font, font_size_pt=26.0, color_hex=BW["ink"], bold=True, line_spacing_pct=128000, anchor="t")
+    )
+    if l_body:
+        shapes.append(
+            xml_textbox(seq.next(), "选型理由", l_body, (lx, gy + 2.26, lw, 1.80), font_name=font, font_size_pt=13.5, color_hex=BW["muted"], line_spacing_pct=146000, anchor="t")
+        )
+
+    # Right 65% aligned spec columns
+    dims = slide.get("dimensions", [])
+    opts = slide.get("options", [])
+    n_opt = len(opts)
+    opt_gap = 0.16
+    ow = (rw - opt_gap * (n_opt - 1)) / n_opt
+    n_dim = len(dims)
+    head_h = 1.48
+    row_h = (gh - head_h - 0.18) / n_dim
+
+    for oi, opt in enumerate(opts, start=1):
+        ox = rx + (oi - 1) * (ow + opt_gap)
+        is_rec = bool(opt.get("recommended"))
+        fill_xml = (
+            xml_gradient_fill([(0, "D6E8FF", None), (35, "EEF6FF", None), (100, "FFFFFF", None)], 180.0)
+            if is_rec
+            else xml_gradient_fill(SATIN_CARD_STOPS, 165.0)
+        )
+        ln_xml = xml_line("8CB9FA", 1.3) if is_rec else xml_line(BW["border_soft"], 1.0)
+        eff_xml = xml_blue_shadow("1D6EF5", 12, 14, 3.5) if is_rec else xml_blue_shadow("1D6EF5", 6, 10, 2.5)
+        shapes.append(
+            xml_shape(seq.next(), f"规格列-{oi}", (ox, gy, ow, gh), prst="roundRect", radius_in=0.20, fill_xml=fill_xml, line_xml=ln_xml, effect_xml=eff_xml)
+        )
+        name_txt = str(opt.get("name", ""))
+        if is_rec:
+            name_txt = f"{name_txt} · 推荐"
+        # Use #1E447A on #D6E8FF light-blue top (WCAG >= 5.5:1)
+        shapes.append(
+            xml_textbox(seq.next(), f"方案名-{oi}", name_txt, (ox + 0.22, gy + 0.24, ow - 0.44, 0.34), font_name=font, font_size_pt=13.0, color_hex=BW["sky_sub"] if is_rec else BW["muted"], bold=True, anchor="ctr")
+        )
+        shapes.append(
+            xml_textbox(seq.next(), f"方案主值-{oi}", str(opt.get("hero_value", "")), (ox + 0.22, gy + 0.64, ow - 0.44, 0.68), font_name=font, font_size_pt=30.0, color_hex=BW["link"] if is_rec else "4A6288", bold=True, anchor="ctr")
+        )
+        specs = opt.get("specs", [])
+        for di, (d_name, s_val) in enumerate(zip(dims, specs), start=1):
+            ry = gy + head_h + (di - 1) * row_h
+            shapes.append(
+                xml_shape(seq.next(), f"规格线-{oi}-{di}", (ox + 0.22, ry, ow - 0.44, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill("C6DCFA" if is_rec else BW["line"]))
+            )
+            shapes.append(
+                xml_textbox(seq.next(), f"规格维-{oi}-{di}", str(d_name), (ox + 0.22, ry + 0.08, ow - 0.44, 0.24), font_name=font, font_size_pt=10.0, color_hex=BW["muted"], anchor="ctr")
+            )
+            shapes.append(
+                xml_textbox(seq.next(), f"规格值-{oi}-{di}", str(s_val), (ox + 0.22, ry + 0.32, ow - 0.44, max(0.32, row_h - 0.38)), font_name=font, font_size_pt=12.5, color_hex=BW["ink"] if is_rec else BW["muted"], bold=is_rec, anchor="t")
+            )
+
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
+def build_apple_stage_roadmap(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Asymmetric 3-stage narrative roadmap (active stage gets 40% width + royal-blue gradient; others 30% satin porcelain)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    top = add_standard_header(shapes, seq, slide, font, slide_no, total, draw_divider=False)
+
+    stages = slide.get("stages", [])
+    gy = top + 0.16
+    gh = (6.50 if slide.get("footer") else 6.78) - gy
+    gap = 0.24
+    usable_w = 11.83 - 2 * gap  # 11.35"
+    has_active = any(st.get("active") for st in stages)
+    widths = [
+        round(usable_w * (0.40 if st.get("active") else 0.30), 3) if has_active else round(usable_w / 3.0, 3)
+        for st in stages
+    ]
+
+    cur_x = 0.75
+    for idx, (st, sw) in enumerate(zip(stages, widths), start=1):
+        is_act = bool(st.get("active"))
+        is_done = str(st.get("status", "")).lower() == "done"
+        if is_act:
+            fill_xml = xml_gradient_fill([(0, "092B7A", None), (52, "1248B8", None), (100, "1D5ED6", None)], 135.0)
+            ln_xml = xml_line("60A5FA", 1.0, alpha_pct=50)
+            eff_xml = xml_blue_shadow("1D6EF5", 20, 16, 4.5)
+            status_col, title_col, item_col, line_col, line_alpha = "F0F6FF", "FFFFFF", "F0F6FF", "FFFFFF", 24
+        else:
+            fill_xml = xml_gradient_fill(SATIN_CARD_STOPS, 165.0)
+            ln_xml = xml_line(BW["border_soft"], 1.1)
+            eff_xml = xml_blue_shadow("1D6EF5", 8, 12, 3.0)
+            status_col = BW["link"] if is_done else BW["muted"]
+            title_col, item_col, line_col, line_alpha = BW["ink"], BW["ink"] if is_done else BW["muted"], BW["line"], 100
+
+        shapes.append(
+            xml_shape(seq.next(), f"阶段卡-{idx}", (cur_x, gy, sw, gh), prst="roundRect", radius_in=0.22, fill_xml=fill_xml, line_xml=ln_xml, effect_xml=eff_xml)
+        )
+        prefix = "●  " if is_act else ("✓  " if is_done else "○  ")
+        phase_lbl = f"{prefix}{str(st.get('phase', '')).strip()}"
+        shapes.append(
+            xml_textbox(seq.next(), f"阶段状态-{idx}", phase_lbl, (cur_x + 0.30, gy + 0.34, sw - 0.60, 0.34), font_name=font, font_size_pt=12.0, color_hex=status_col, bold=True, anchor="ctr")
+        )
+        shapes.append(
+            xml_textbox(seq.next(), f"阶段名称-{idx}", str(st.get("title", "")), (cur_x + 0.30, gy + 0.80, sw - 0.60, 0.56), font_name=font, font_size_pt=22.0 if is_act else 19.0, color_hex=title_col, bold=True, anchor="ctr")
+        )
+        delivs = st.get("deliverables", [])
+        d_start = gy + 1.68
+        d_step = (gh - 1.98) / max(1, len(delivs))
+        for di, d_txt in enumerate(delivs, start=1):
+            dy = d_start + (di - 1) * d_step
+            shapes.append(
+                xml_shape(seq.next(), f"交付线-{idx}-{di}", (cur_x + 0.30, dy, sw - 0.60, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill(line_col, line_alpha))
+            )
+            shapes.append(
+                xml_textbox(seq.next(), f"交付项-{idx}-{di}", str(d_txt), (cur_x + 0.30, dy + 0.16, sw - 0.60, max(0.48, d_step - 0.24)), font_name=font, font_size_pt=14.5 if is_act else 13.5, color_hex=item_col, bold=is_act, line_spacing_pct=140000, anchor="t")
+            )
+        cur_x += sw + gap
 
     add_footer_note(shapes, seq, slide, font)
     return LIGHT_PAGE_BG, shapes
@@ -1788,7 +2279,16 @@ def build_deck(
 
         validate_slide_capacity(idx, stype, s)
         req_style = validate_enum(s.get("style", deck_style), VALID_STYLES, f"slides[{idx}].style")
-        eff_style = "light" if stype in ("compare-columns", "role-matrix", "split-statement", "metric-ledger", "bento-grid", "contrast-split") else req_style
+        eff_style = (
+            "light"
+            if stype in (
+                "compare-columns", "role-matrix", "split-statement", "metric-ledger",
+                "bento-grid", "contrast-split",
+                "apple-section-divider", "apple-bar-chart", "apple-bento-6",
+                "apple-feature-open", "apple-spec-compare", "apple-stage-roadmap",
+            )
+            else req_style
+        )
         font = s.get("font", s.get("body_font", deck_body_font))
         rels = [("rId1", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout", "../slideLayouts/slideLayout1.xml")]
         extra_meta: Dict[str, Any] = {}
@@ -1822,6 +2322,18 @@ def build_deck(
             bg_xml, shapes = build_bento_grid(s, eff_style, font, idx, total)
         elif stype == "contrast-split":
             bg_xml, shapes = build_contrast_split(s, eff_style, font, idx, total)
+        elif stype == "apple-section-divider":
+            bg_xml, shapes = build_apple_section_divider(s, eff_style, font, idx, total)
+        elif stype == "apple-bar-chart":
+            bg_xml, shapes = build_apple_bar_chart(s, eff_style, font, idx, total)
+        elif stype == "apple-bento-6":
+            bg_xml, shapes = build_apple_bento_6(s, eff_style, font, idx, total)
+        elif stype == "apple-feature-open":
+            bg_xml, shapes = build_apple_feature_open(s, eff_style, font, idx, total)
+        elif stype == "apple-spec-compare":
+            bg_xml, shapes = build_apple_spec_compare(s, eff_style, font, idx, total)
+        elif stype == "apple-stage-roadmap":
+            bg_xml, shapes = build_apple_stage_roadmap(s, eff_style, font, idx, total)
         elif stype == "closing-quote":
             bg_xml, shapes, rels, extra_meta = build_closing_quote(
                 s, base_dir, deck_theme, deck_title_font, deck_body_font, jpeg_quality, bg_size, force_text_mode, add_media

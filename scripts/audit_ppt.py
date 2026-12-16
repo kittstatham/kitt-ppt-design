@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hardened 12+ point OOXML, Blue-White hygiene, calligraphy & restyling QA gate (v3.0.3).
+"""Hardened 13+ point OOXML, Blue-White hygiene, calligraphy & restyling QA gate (v3.3.0).
 
 Uses only Python stdlib + Pillow (and optional `soffice` for multi-slide PNG preview rendering).
 """
@@ -172,6 +172,7 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
         "title", "inline_text", "subtitle", "takeaway", "lead", "kicker", "footer",
         "value", "unit", "metric_label", "delta", "context",
         "left_kicker", "left_statement", "left_note",
+        "number", "thesis_title", "thesis_body",
     ):
         add(k, slide_spec.get(k))
 
@@ -255,6 +256,36 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
             add(f"{side}.unit", blk.get("unit"))
             add(f"{side}.subtitle", blk.get("subtitle"))
             add(f"{side}.points", blk.get("points"))
+    for i, b in enumerate(slide_spec.get("bars", []), start=1):
+        add(f"bars[{i}].label", b.get("label"))
+        add(f"bars[{i}].value", b.get("value"))
+    for i, m in enumerate(slide_spec.get("metrics", []), start=1):
+        add(f"metrics[{i}].value", m.get("value"))
+        add(f"metrics[{i}].unit", m.get("unit"))
+        add(f"metrics[{i}].label", m.get("label"))
+    trend = slide_spec.get("trend")
+    if isinstance(trend, dict):
+        add("trend.title", trend.get("title"))
+        add("trend.badge", trend.get("badge"))
+        for i, tb in enumerate(trend.get("bars", []), start=1):
+            add(f"trend.bars[{i}].label", tb.get("label"))
+            add(f"trend.bars[{i}].value", tb.get("value"))
+    for i, f in enumerate(slide_spec.get("features", []), start=1):
+        add(f"features[{i}].value", f.get("value"))
+        add(f"features[{i}].unit", f.get("unit"))
+        add(f"features[{i}].title", f.get("title"))
+        add(f"features[{i}].desc", f.get("desc"))
+    for i, d in enumerate(slide_spec.get("dimensions", []), start=1):
+        add(f"dimensions[{i}]", d)
+    for i, opt in enumerate(slide_spec.get("options", []), start=1):
+        add(f"options[{i}].name", opt.get("name"))
+        add(f"options[{i}].hero_value", opt.get("hero_value"))
+        for j, sv in enumerate(opt.get("specs", []), start=1):
+            add(f"options[{i}].specs[{j}]", sv)
+    for i, st in enumerate(slide_spec.get("stages", []), start=1):
+        add(f"stages[{i}].phase", st.get("phase"))
+        add(f"stages[{i}].title", st.get("title"))
+        add(f"stages[{i}].deliverables", st.get("deliverables"))
     return out
 
 
@@ -317,6 +348,7 @@ def audit_pptx(
         measured_runs = 0
         skipped_runs = 0
         all_texts_by_slide: List[str] = []
+        named_texts_by_slide: List[Dict[str, str]] = []
 
         for s_idx, spath in enumerate(slides, start=1):
             root = ET.fromstring(z.read(spath))
@@ -332,6 +364,7 @@ def audit_pptx(
 
             sp_tree = root.find("p:cSld/p:spTree", NS)
             slide_texts: List[str] = []
+            slide_named_texts: Dict[str, str] = {}
             bg_img: Optional[Image.Image] = None
             scrim_info: Optional[Tuple[Tuple[int, int, int, int], Tuple[int, int, int], float]] = None
             # Track filled surface boxes (in z-order) so blue-white slides get real composited contrast checks
@@ -457,6 +490,8 @@ def audit_pptx(
                     text = "".join((n.find("a:t", NS).text or "") for n in text_nodes if n.find("a:t", NS) is not None)
                     if text.strip():
                         slide_texts.append(text)
+                        if name:
+                            slide_named_texts[name] = text
                         body_pr = child.find("p:txBody/a:bodyPr", NS)
                         if body_pr is not None and body_pr.attrib.get("wrap") == "none":
                             nowrap_hits.append(loc)
@@ -528,6 +563,7 @@ def audit_pptx(
                                         contrast_issues.append(f"{loc} min={worst_cr:.2f}(<{min_req})")
 
             all_texts_by_slide.append(" ".join(slide_texts))
+            named_texts_by_slide.append(slide_named_texts)
 
         record("ea-font-declared", not missing_ea, "all CJK runs declare <a:ea>" if not missing_ea else ", ".join(missing_ea))
         record("no-theme-shadow", not shadow_hits, "0 non-zero effectRef" if not shadow_hits else ", ".join(shadow_hits))
@@ -545,7 +581,7 @@ def audit_pptx(
             f"measured={measured_runs} runs, skipped={skipped_runs}" if contrast_ok else "; ".join(contrast_issues or ["0 text runs measured"]),
         )
 
-        # Full recursive Spec business text verification
+        # Full recursive Spec business text verification + per-column attribution for apple-spec-compare
         spec_missing: List[str] = []
         if spec is not None:
             for idx, s in enumerate(spec.get("slides", []), start=1):
@@ -553,6 +589,16 @@ def audit_pptx(
                 for field, expected in collect_expected_spec_texts(s):
                     if expected not in joined:
                         spec_missing.append(f"slide{idx}:{field} missing {expected!r}")
+                if s.get("type") == "apple-spec-compare" and idx <= len(named_texts_by_slide):
+                    nmap = named_texts_by_slide[idx - 1]
+                    for oi, opt in enumerate(s.get("options", []), start=1):
+                        hv = str(opt.get("hero_value", "")).strip()
+                        if hv and hv not in nmap.get(f"方案主值-{oi}", ""):
+                            spec_missing.append(f"slide{idx}:options[{oi}].hero_value misattributed ({hv!r})")
+                        for di, sv in enumerate(opt.get("specs", []), start=1):
+                            sv_s = str(sv).strip()
+                            if sv_s and sv_s not in nmap.get(f"规格值-{oi}-{di}", ""):
+                                spec_missing.append(f"slide{idx}:options[{oi}].specs[{di}] misattributed ({sv_s!r})")
         text_ok = (not spec_missing) and (not punct_issues)
         detail_parts = []
         if spec_missing:
