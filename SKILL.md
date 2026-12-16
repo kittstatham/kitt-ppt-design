@@ -38,7 +38,7 @@ metadata:
    - **浅蓝白（`light`，默认）**：浅蓝开场、墨蓝正文（`#0F2A52`）、三段式缎面白瓷卡（无左/顶粗装饰条）、五段连续纵向渐变重点列、三方角色矩阵、浅蓝收尾。适合方案汇报、一页纸对照、架构评审与既有 PPT 局部美化。
    - **深蓝白（`deep`）**：深海蓝三段渐变封面与收尾 + 墨蓝保护层反白结论 + 白浮正文卡。适合高管重点汇报、成果总览与季度复盘。
 2. **20 种原生页型按需组合（摄影开闭幕 + 浅蓝白苹果风模板库 + 招牌蓝白卡片 + 瑞士编辑式）**：
-   - **苹果风浅蓝白模板库（v3.3 新增 6 种，见 [苹果风 6 页样稿](./assets/kitt-apple-templates.pptx)）**：`apple-section-divider`（极简大字章节过渡）· `apple-bar-chart`（开放式严格比例水平对比柱状图）· `apple-bento-6`（真六格全景 Bento + 竖柱趋势卡）· `apple-feature-open`（开放三列核心能力）· `apple-spec-compare`（同维度关键规格对照）· `apple-stage-roadmap`（30/40/30 非对称阶段叙事）。
+   - **苹果风浅蓝白模板库（v3.3 新增 6 种，已合入 [12 页完整样稿](./assets/kitt-ppt-showcase.pptx)）**：`apple-section-divider`（极简大字章节过渡）· `apple-bar-chart`（开放式严格比例水平对比柱状图）· `apple-bento-6`（真六格全景 Bento + 竖柱趋势卡）· `apple-feature-open`（开放三列核心能力）· `apple-spec-compare`（同维度关键规格对照）· `apple-stage-roadmap`（30/40/30 非对称阶段叙事）。
    - **开闭幕与招牌卡片页型（10 种）**：`cover`（冷蓝大场景实景摄影封面 / 浅蓝白缎面 / 深蓝白瑞士栅格）· `bento-grid`（浅蓝白 Apple Bento 数据展示）· `compare-columns`（浅蓝白五段连续纵向渐变重点列）· `role-matrix`（三方职责矩阵 + 跨列虚线）· `contrast-split`（浅蓝白前后强对比大数字页）· `agenda`（目录）· `kpi-cards`（KPI 总览）· `timeline`（阶段路线图）· `summary`（行动收尾）· `closing-quote`（暖金摄影书法结尾金句页）。
    - **无卡片编辑式页型（4 种）**：`statement`（核心观点宣言）· `hero-metric`（88–108pt 超大数字）· `metric-ledger`（纵向细线指标账单）· `split-statement`（瑞士左右观点分屏）。
 3. **推荐旗舰节奏**：采用「冷蓝大场景实景封面 → 浅蓝白 Apple Bento 数据总览 → 五段渐变对照列 → 三方职责矩阵 → 浅蓝白前后强对比 → 暖金摄影书法结尾」的首尾呼应节奏，兼顾蓝白高级卡片质感与现代数据视觉冲击力。
