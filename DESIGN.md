@@ -1,4 +1,4 @@
-# DESIGN.md — Kitt PPT Design 统一设计契约 (v3.3)
+# DESIGN.md — Kitt PPT Design 统一设计契约 (v3.3.1)
 
 ## 1. Design Identity
 - **Name**: `kitt-ppt-design`

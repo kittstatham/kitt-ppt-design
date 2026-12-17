@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hardened 13+ point OOXML, Blue-White hygiene, calligraphy & restyling QA gate (v3.3.0).
+"""Hardened 13+ point OOXML, Blue-White hygiene, calligraphy & restyling QA gate (v3.3.1).
 
 Uses only Python stdlib + Pillow (and optional `soffice` for multi-slide PNG preview rendering).
 """
@@ -599,6 +599,15 @@ def audit_pptx(
                             sv_s = str(sv).strip()
                             if sv_s and sv_s not in nmap.get(f"规格值-{oi}-{di}", ""):
                                 spec_missing.append(f"slide{idx}:options[{oi}].specs[{di}] misattributed ({sv_s!r})")
+                if s.get("type") == "bento-grid":
+                    for ci, cd in enumerate(s.get("cards", []), start=1):
+                        if str(cd.get("unit", "")).strip() == "%" and isinstance(cd.get("pct"), (int, float)):
+                            try:
+                                v_num = float(str(cd.get("value", "")).replace(",", "").strip())
+                                if 0 <= v_num <= 100 and abs(v_num - float(cd["pct"])) > 0.5:
+                                    spec_missing.append(f"slide{idx}:cards[{ci}] value={v_num}% != pct={cd['pct']}")
+                            except ValueError:
+                                pass
         text_ok = (not spec_missing) and (not punct_issues)
         detail_parts = []
         if spec_missing:

@@ -4,7 +4,7 @@
 
 **给 AI 用的高审美 PPT 设计 Skill：融合冷蓝实景封面、浅蓝白苹果风模板库、五段渐变对照列、三方职责矩阵、既有母版美化与暖金书法结尾，零依赖输出 20 种原生可编辑 PPTX。**
 
-[![Version](https://img.shields.io/badge/version-v3.3.0-1d4ed8?style=flat-square)](./SKILL.md)
+[![Version](https://img.shields.io/badge/version-v3.3.1-1d4ed8?style=flat-square)](./SKILL.md)
 [![Runtime](https://img.shields.io/badge/python-%E2%89%A53.9%20%2B%20Pillow-0f2a52?style=flat-square)](./SKILL.md)
 [![Dependencies](https://img.shields.io/badge/python--pptx%20dependency-0-059669?style=flat-square)](./scripts/build_ppt.py)
 [![License](https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square)](./LICENSE)
@@ -19,10 +19,10 @@
 
 ## 效果预览
 
-以下为同一份 **12 页完整示例样稿** 的全览（涵盖实景封面、章节过渡、Bento 数据总览、水平柱状图、六格全景、三列能力、五段渐变对照、三方职责矩阵、规格对照、前后对比、阶段路线与书法收尾，全部原生可编辑）：
+以下为同一份 **12 页完整示例样稿** 的全览（涵盖实景封面、章节过渡、Bento 数据总览、水平柱状图、六格全景、五段渐变对照、三方职责矩阵、三列能力、规格对照、前后对比、阶段路线与书法收尾；正文全为原生可编辑形状与文本，P12 书法主标为可移动/替换的透明 PNG，支持 `--emit-both` 同步输出全文本可编辑替代版）：
 
 <p align="center">
-  <img src="examples/preview-showcase-12.png" alt="kitt-ppt-design 12 页完整示例总览" />
+  <img src="examples/preview-showcase-12-v331.png" alt="kitt-ppt-design 12 页完整示例总览" />
   <br />
   <sub><strong>12 页完整示例样稿总览</strong> · 原生可编辑 OOXML，零 <code>python-pptx</code> 依赖 · <a href="./assets/kitt-ppt-showcase.pptx">下载 12 页完整样稿 (.pptx)</a> · <a href="./assets/closing-quote-calligraphy.pptx">书法结尾样页 (.pptx)</a></sub>
 </p>
@@ -150,7 +150,7 @@ kitt-ppt-design/
 └── examples/
     ├── full-deck-spec.json            # 完整示例 Spec
     ├── sample-spec.json               # 结尾金句页示例 Spec
-    ├── preview-showcase-12.png        # 12 页完整示例 Contact Sheet 预览图
+    ├── preview-showcase-12-v331.png   # 12 页完整示例 Contact Sheet 预览图
     ├── preview-photo-cover.png        # 冷蓝大场景实景摄影封面预览图
     ├── preview-bento-grid.png         # 浅蓝白 Apple Bento 数据总览预览图
     ├── preview-contrast-split.png     # 浅蓝白前后强对比预览图

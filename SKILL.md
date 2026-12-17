@@ -9,7 +9,7 @@ description: >-
   触发场景：制作整套或单页高审美蓝白/苹果风汇报 PPT、一页纸架构/规格对照 PPT、既有企业 PPT 局部美化、宽屏摄影封面与书法结尾页。
   不触发场景：仅需 HTML 网页报告（改用 kitt-blue-design）、仅需技术拓扑图（改用 kitt-diagram-design）或纯文字大纲。
 metadata:
-  version: "3.3.0"
+  version: "3.3.1"
 ---
 
 # Kitt PPT Design · 高审美蓝白与苹果风原生 PPT 技能 (v3.3)
