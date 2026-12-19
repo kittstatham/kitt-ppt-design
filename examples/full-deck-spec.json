@@ -2,7 +2,8 @@
   "deck_title": "云原生平台架构升级方案（kitt-ppt-design 25 页全量模板母本）",
   "style": "light",
   "theme": "golden-photo",
-  "font": "Hiragino Sans GB",
+  "font": "Alibaba PuHuiTi",
+  "latin_font": "Barlow",
   "slides": [
     {
       "type": "cover",

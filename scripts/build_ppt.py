@@ -21,8 +21,11 @@ from PIL import ImageFont
 
 from ooxml_core import (
     DEFAULT_FONT,
+    DEFAULT_LATIN_FONT,
     SLIDE_H_IN,
     SLIDE_W_IN,
+    resolve_latin_font,
+    set_active_latin_font,
     esc_attr,
     esc_text,
     hex_to_rgb,
@@ -1068,7 +1071,7 @@ def build_role_matrix(slide: Dict[str, Any], style: str, font: str, slide_no: in
                     f'<p:txBody><a:bodyPr wrap="square" lIns="36000" tIns="12000" rIns="36000" bIns="12000" anchor="ctr"><a:noAutofit/></a:bodyPr>'
                     f'<a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="zh-CN" altLang="en-US" sz="1000" b="1" dirty="0">'
                     f'<a:solidFill><a:srgbClr val="{r_style["title"]}"/></a:solidFill>'
-                    f'<a:latin typeface="{fn_esc}"/><a:ea typeface="{fn_esc}"/><a:cs typeface="{fn_esc}"/>'
+                    f'<a:latin typeface="{esc_attr(resolve_latin_font(font))}"/><a:ea typeface="{fn_esc}"/><a:cs typeface="{esc_attr(resolve_latin_font(font))}"/>'
                     f'</a:rPr><a:t>{esc_text(lbl)}</a:t></a:r></a:p></p:txBody>'
                 ),
             )
@@ -1162,7 +1165,7 @@ def build_timeline(slide: Dict[str, Any], style: str, font: str, slide_no: int, 
                     f'<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"><a:noAutofit/></a:bodyPr><a:lstStyle/>'
                     f'<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="zh-CN" altLang="en-US" sz="1300" b="1" dirty="0">'
                     f'<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>'
-                    f'<a:latin typeface="{fn_esc}"/><a:ea typeface="{fn_esc}"/><a:cs typeface="{fn_esc}"/>'
+                    f'<a:latin typeface="{esc_attr(resolve_latin_font(font))}"/><a:ea typeface="{fn_esc}"/><a:cs typeface="{esc_attr(resolve_latin_font(font))}"/>'
                     f'</a:rPr><a:t>{idx:02d}</a:t></a:r></a:p></p:txBody>'
                 ),
             )
@@ -1935,7 +1938,7 @@ def build_contrast_split(slide: Dict[str, Any], style: str, font: str, slide_no:
                 f'<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"><a:noAutofit/></a:bodyPr><a:lstStyle/>'
                 f'<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="zh-CN" altLang="en-US" sz="1600" b="1" dirty="0">'
                 f'<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>'
-                f'<a:latin typeface="{fn_esc}"/><a:ea typeface="{fn_esc}"/><a:cs typeface="{fn_esc}"/>'
+                f'<a:latin typeface="{esc_attr(resolve_latin_font(font))}"/><a:ea typeface="{fn_esc}"/><a:cs typeface="{esc_attr(resolve_latin_font(font))}"/>'
                 f'</a:rPr><a:t>→</a:t></a:r></a:p></p:txBody>'
             ),
         )
@@ -2797,6 +2800,7 @@ def build_deck(
     deck_style = validate_enum(spec.get("style", "light"), VALID_STYLES, "style")
     deck_theme = spec.get("theme", "golden-photo")
     deck_body_font = spec.get("font", spec.get("body_font", DEFAULT_FONT))
+    deck_latin_font = spec.get("latin_font", DEFAULT_LATIN_FONT if deck_body_font == DEFAULT_FONT else deck_body_font)
     deck_title_font = spec.get("title_font", deck_body_font)
     jpeg_quality = int(spec.get("jpeg_quality", 90))
     bg_size = tuple(spec.get("background_size", [1920, 1080]))
@@ -2816,6 +2820,7 @@ def build_deck(
     details: List[Dict[str, Any]] = []
     total = len(slides_spec)
 
+    prev_latin = set_active_latin_font(deck_latin_font)
     for idx, s in enumerate(slides_spec, start=1):
         if "type" in s:
             stype = s["type"]
@@ -2909,7 +2914,18 @@ def build_deck(
         )
         details.append({"slide": idx, "type": stype, "style": eff_style, "title": s.get("title", ""), **extra_meta})
 
-    write_ooxml_package(output_path, slide_xmls, slide_rels_xmls, media_files, spec.get("deck_title", "Kitt PPT Design"), default_font=deck_body_font)
+    try:
+        write_ooxml_package(
+            output_path,
+            slide_xmls,
+            slide_rels_xmls,
+            media_files,
+            spec.get("deck_title", "Kitt PPT Design"),
+            default_font=deck_body_font,
+            latin_font=deck_latin_font,
+        )
+    finally:
+        set_active_latin_font(prev_latin)
     return {"output": str(output_path), "slides": total, "file_bytes": output_path.stat().st_size, "details": details}
 
 

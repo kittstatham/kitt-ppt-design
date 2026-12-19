@@ -28,7 +28,24 @@ SLIDE_H_IN = 7.5
 SLIDE_W_EMU = 12192000
 SLIDE_H_EMU = 6858000
 
-DEFAULT_FONT = "Hiragino Sans GB"
+DEFAULT_FONT = "Alibaba PuHuiTi"
+DEFAULT_LATIN_FONT = "Barlow"
+_ACTIVE_LATIN_FONT: Optional[str] = None
+
+
+def set_active_latin_font(latin_font: Optional[str]) -> Optional[str]:
+    global _ACTIVE_LATIN_FONT
+    prev = _ACTIVE_LATIN_FONT
+    _ACTIVE_LATIN_FONT = latin_font
+    return prev
+
+
+def resolve_latin_font(font_name: str, latin_font: Optional[str] = None) -> str:
+    if latin_font is not None:
+        return latin_font
+    if _ACTIVE_LATIN_FONT is not None:
+        return _ACTIVE_LATIN_FONT
+    return DEFAULT_LATIN_FONT if font_name == DEFAULT_FONT else font_name
 
 VALID_ALIGNS = {"l", "r", "ctr", "just"}
 VALID_ANCHORS = {"t", "ctr", "b"}
@@ -256,6 +273,7 @@ def xml_textbox(
     text: str,
     box_in: Tuple[float, float, float, float],
     font_name: str = DEFAULT_FONT,
+    latin_font: Optional[str] = None,
     font_size_pt: float = 14.0,
     color_hex: str = "0F2A52",
     bold: bool = False,
@@ -274,6 +292,7 @@ def xml_textbox(
     b_val = "1" if bold else "0"
     spc_attr = f' spc="{int(char_spacing)}"' if char_spacing else ""
     fn = esc_attr(font_name)
+    lfn = esc_attr(resolve_latin_font(font_name, latin_font))
     col = parse_hex(color_hex)
     aft_val = int(round(spc_aft_pt * 100))
 
@@ -291,9 +310,9 @@ def xml_textbox(
             f'<a:r>'
             f'<a:rPr lang="zh-CN" altLang="en-US" sz="{sz}" b="{b_val}"{spc_attr} dirty="0">'
             f'<a:solidFill><a:srgbClr val="{col}"/></a:solidFill>'
-            f'<a:latin typeface="{fn}"/>'
+            f'<a:latin typeface="{lfn}"/>'
             f'<a:ea typeface="{fn}"/>'
-            f'<a:cs typeface="{fn}"/>'
+            f'<a:cs typeface="{lfn}"/>'
             f'</a:rPr>'
             f'<a:t>{esc_text(line)}</a:t>'
             f'</a:r>'
@@ -357,16 +376,18 @@ def xml_rich_textbox(
             sz = int(round(float(run.get("size_pt", 14.0)) * 100))
             col = parse_hex(str(run.get("color_hex", "0F2A52")))
             b_val = "1" if run.get("bold", False) else "0"
-            fn = esc_attr(str(run.get("font_name", default_font)))
+            raw_fn = str(run.get("font_name", default_font))
+            fn = esc_attr(raw_fn)
+            lfn = esc_attr(resolve_latin_font(raw_fn, run.get("latin_font")))
             spc = int(run.get("char_spacing", 0))
             spc_attr = f' spc="{spc}"' if spc else ""
             r_xmls.append(
                 f'<a:r>'
                 f'<a:rPr lang="zh-CN" altLang="en-US" sz="{sz}" b="{b_val}"{spc_attr} dirty="0">'
                 f'<a:solidFill><a:srgbClr val="{col}"/></a:solidFill>'
-                f'<a:latin typeface="{fn}"/>'
+                f'<a:latin typeface="{lfn}"/>'
                 f'<a:ea typeface="{fn}"/>'
-                f'<a:cs typeface="{fn}"/>'
+                f'<a:cs typeface="{lfn}"/>'
                 f'</a:rPr>'
                 f'<a:t>{esc_text(txt)}</a:t>'
                 f'</a:r>'
@@ -412,10 +433,12 @@ def xml_pill_badge(
     text_hex: str,
     border_hex: Optional[str] = None,
     font_name: str = DEFAULT_FONT,
+    latin_font: Optional[str] = None,
     font_size_pt: float = 11.0,
     bold: bool = True,
 ) -> str:
     fn = esc_attr(font_name)
+    lfn = esc_attr(resolve_latin_font(font_name, latin_font))
     col = parse_hex(text_hex)
     sz = int(round(font_size_pt * 100))
     b_val = "1" if bold else "0"
@@ -428,7 +451,7 @@ def xml_pill_badge(
         f'<a:p><a:pPr algn="ctr"/>'
         f'<a:r><a:rPr lang="zh-CN" altLang="en-US" sz="{sz}" b="{b_val}" dirty="0">'
         f'<a:solidFill><a:srgbClr val="{col}"/></a:solidFill>'
-        f'<a:latin typeface="{fn}"/><a:ea typeface="{fn}"/><a:cs typeface="{fn}"/>'
+        f'<a:latin typeface="{lfn}"/><a:ea typeface="{fn}"/><a:cs typeface="{lfn}"/>'
         f'</a:rPr><a:t>{esc_text(text)}</a:t></a:r>'
         f'</a:p></p:txBody>'
     )
@@ -503,10 +526,12 @@ def write_ooxml_package(
     media_files: Dict[str, bytes],
     deck_title: str,
     default_font: str = DEFAULT_FONT,
+    latin_font: Optional[str] = None,
 ) -> None:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     n = len(slide_xmls)
     fn = esc_attr(default_font)
+    lfn = esc_attr(resolve_latin_font(default_font, latin_font))
 
     slide_overrides = "".join(
         f'<Override PartName="/ppt/slides/slide{i}.xml" '
@@ -635,8 +660,8 @@ def write_ooxml_package(
         '<a:folHlink><a:srgbClr val="3B5B8F"/></a:folHlink>'
         '</a:clrScheme>'
         '<a:fontScheme name="KittFonts">'
-        f'<a:majorFont><a:latin typeface="{fn}"/><a:ea typeface="{fn}"/><a:cs typeface="{fn}"/></a:majorFont>'
-        f'<a:minorFont><a:latin typeface="{fn}"/><a:ea typeface="{fn}"/><a:cs typeface="{fn}"/></a:minorFont>'
+        f'<a:majorFont><a:latin typeface="{lfn}"/><a:ea typeface="{fn}"/><a:cs typeface="{lfn}"/></a:majorFont>'
+        f'<a:minorFont><a:latin typeface="{lfn}"/><a:ea typeface="{fn}"/><a:cs typeface="{lfn}"/></a:minorFont>'
         '</a:fontScheme>'
         '<a:fmtScheme name="KittFmt">'
         '<a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>'
