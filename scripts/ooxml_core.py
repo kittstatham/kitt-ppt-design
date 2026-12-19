@@ -554,7 +554,7 @@ def xml_ring_sector(
     start_deg: float,
     end_deg: float,
     fill_hex: str,
-    alpha: int = 100000,
+    alpha: int = 100,
     line_hex: Optional[str] = None,
     steps: int = 36,
 ) -> str:
@@ -584,7 +584,7 @@ def xml_sankey_ribbon(
     y2a: float,
     y2b: float,
     fill_hex: str,
-    alpha: int = 42000,
+    alpha: int = 38,
 ) -> str:
     """Create a smooth cubic-Bezier Sankey flow ribbon between two vertical intervals."""
     pts: List[Tuple[float, float]] = []
