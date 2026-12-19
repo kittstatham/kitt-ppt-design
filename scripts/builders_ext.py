@@ -374,7 +374,7 @@ def build_gauges(seq, slide: Dict[str, Any], slide_idx: int, total: int, font: s
         gx, gy = x + cw / 2.0, cy + 2.02
         shapes.append(xml_ring_sector(seq.next(), f"仪表底环-{i+1}", gx, gy, 1.02, 0.76, 135.0, 405.0, "E2ECFA"))
         fill_deg = 270.0 * min(1.0, max(0.02, pct / 100.0))
-        col = PAL["blue"] if pct >= 100 else (PAL["cyan"] if pct >= 90 else PAL["indigo"])
+        col = PAL["blue"] if pct >= 100 else ("4F9CFF" if pct >= 90 else "93C5FD")
         shapes.append(xml_ring_sector(seq.next(), f"仪表弧-{i+1}", gx, gy, 1.02, 0.76, 135.0, 135.0 + fill_deg, col))
         # Crisp tip indicator bead on the arc end
         end_ang = math.radians(135.0 + fill_deg)
@@ -478,14 +478,14 @@ def build_calendar(seq, slide: Dict[str, Any], slide_idx: int, total: int, font:
         shapes.append(xml_shape(seq.next(), f"热力例-{si}", (lx_leg + 0.28 + si * 0.26, cy + 0.24, 0.22, 0.12), prst="roundRect", radius_in=0.04, fill_xml=xml_solid_fill(sh)))
     shapes.append(xml_textbox(seq.next(), "热力多", "多", (lx_leg + 0.28 + len(shades) * 0.26 + 0.04, cy + 0.18, 0.26, 0.24), font_name=font, font_size_pt=9.0, color_hex=PAL["muted"], anchor="ctr"))
 
-    weeks = 44
+    weeks = 52
     months = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
     gx, gy = cx + 0.78, cy + 0.80
     gw = cw - 1.06
     cell_w, cell_h = gw / weeks, 0.30
 
     for mi, m in enumerate(months):
-        shapes.append(xml_textbox(seq.next(), f"日历月-{mi+1}", m, (gx + gw * mi / len(months), cy + 0.50, gw / len(months), 0.24), font_name=font, font_size_pt=9.5, color_hex=PAL["green"] if mi == 11 else PAL["muted"], bold=True, anchor="ctr"))
+        shapes.append(xml_textbox(seq.next(), f"日历月-{mi+1}", m, (gx + gw * mi / len(months), cy + 0.50, gw / len(months), 0.24), font_name=font, font_size_pt=9.5, color_hex=PAL["link"] if mi == 11 else PAL["muted"], bold=True, anchor="ctr"))
 
     for di, d in enumerate(["周一", "周二", "周三", "周四", "周五", "周六", "周日"]):
         shapes.append(xml_textbox(seq.next(), f"星期-{di+1}", d, (cx + 0.16, gy + di * cell_h, 0.52, cell_h), font_name=font, font_size_pt=8.5, color_hex=PAL["muted"], align="r", anchor="ctr"))
@@ -493,11 +493,11 @@ def build_calendar(seq, slide: Dict[str, Any], slide_idx: int, total: int, font:
             if di >= 5:
                 lvl = 0 if (wi + di) % 2 == 0 else 1
             else:
-                base = 2 if wi < 12 else (3 if wi < 32 else 4)
+                base = 2 if wi < 14 else (3 if wi < 38 else 4)
                 wave = ((wi * 7 + di * 3) % 3) - 1
-                lvl = max(1, min(4, base + (0 if wi > 34 else wave)))
+                lvl = max(1, min(4, base + (0 if wi > 40 else wave)))
             cid = seq.next()
-            shapes.append(xml_shape(cid, f"日格-{di}-{wi}", (gx + wi * cell_w + 0.025, gy + di * cell_h + 0.03, max(0.08, cell_w - 0.05), cell_h - 0.06), prst="roundRect", radius_in=0.04, fill_xml=xml_solid_fill(shades[lvl])))
+            shapes.append(xml_shape(cid, f"日格-{di}-{wi}", (gx + wi * cell_w + 0.015, gy + di * cell_h + 0.03, max(0.06, cell_w - 0.03), cell_h - 0.06), prst="roundRect", radius_in=0.04, fill_xml=xml_solid_fill(shades[lvl])))
             if di == 0 and wi % 6 == 0:
                 anim_ids.append(cid)
 
@@ -528,7 +528,7 @@ def build_calendar(seq, slide: Dict[str, Any], slide_idx: int, total: int, font:
         bx = x2 + 0.22 + di * ((w2 - 0.44) / 7.0)
         bw_m = ((w2 - 0.44) / 7.0) - 0.06
         bh_m = max(0.10, 0.64 * wv)
-        shapes.append(xml_shape(seq.next(), f"周柱-{di}", (bx, by + bh - 0.24 - bh_m, bw_m, bh_m), prst="roundRect", radius_in=0.04, fill_xml=xml_solid_fill("10B981" if di == 3 else "BFDBFE")))
+        shapes.append(xml_shape(seq.next(), f"周柱-{di}", (bx, by + bh - 0.24 - bh_m, bw_m, bh_m), prst="roundRect", radius_in=0.04, fill_xml=xml_solid_fill(PAL["blue"] if di == 3 else "BFDBFE")))
 
     x3 = x2 + w2 + gap
     _, c3 = draw_satin_card(seq, "日历日均卡", (x3, by, w3, bh))
@@ -540,7 +540,7 @@ def build_calendar(seq, slide: Dict[str, Any], slide_idx: int, total: int, font:
         sv = 0.35 + 0.65 * ((si * 5 + 3) % 7) / 6.0
         bx = x3 + 0.22 + si * ((w3 - 0.44) / 18.0)
         bh_s = max(0.10, 0.64 * sv)
-        shapes.append(xml_shape(seq.next(), f"日细柱-{si}", (bx, by + bh - 0.24 - bh_s, 0.08, bh_s), prst="roundRect", radius_in=0.03, fill_xml=xml_solid_fill("10B981" if si == 17 else "BFDBFE")))
+        shapes.append(xml_shape(seq.next(), f"日细柱-{si}", (bx, by + bh - 0.24 - bh_s, 0.08, bh_s), prst="roundRect", radius_in=0.03, fill_xml=xml_solid_fill(PAL["blue"] if si == 17 else "BFDBFE")))
 
     x4 = x3 + w3 + gap
     shapes.append(xml_shape(seq.next(), "日历说明卡", (x4, by, w4, bh), prst="roundRect", radius_in=0.14, fill_xml=xml_solid_fill(PAL["tint"])))
@@ -673,7 +673,7 @@ def build_pyramid(seq, slide: Dict[str, Any], slide_idx: int, total: int, font: 
     rlbl = str(slide.get("right_label", "新增团队"))
     shapes.append(xml_shape(seq.next(), "左图例色", (cx + cw - 3.35, cy + 0.28, 0.24, 0.12), prst="roundRect", radius_in=0.05, fill_xml=xml_gradient_fill([(0, "93C5FD", 100), (100, "2563EB", 100)], 0)))
     shapes.append(xml_textbox(seq.next(), "左组名", llbl, (cx + cw - 3.06, cy + 0.20, 1.30, 0.28), font_name=font, font_size_pt=10.0, color_hex=PAL["muted"], bold=True, anchor="ctr"))
-    shapes.append(xml_shape(seq.next(), "右图例色", (cx + cw - 1.65, cy + 0.28, 0.24, 0.12), prst="roundRect", radius_in=0.05, fill_xml=xml_gradient_fill([(0, "5EEAD4", 100), (100, "14B8A6", 100)], 0)))
+    shapes.append(xml_shape(seq.next(), "右图例色", (cx + cw - 1.65, cy + 0.28, 0.24, 0.12), prst="roundRect", radius_in=0.05, fill_xml=xml_gradient_fill([(0, "BFDBFE", 100), (100, "4F9CFF", 100)], 0)))
     shapes.append(xml_textbox(seq.next(), "右组名", rlbl, (cx + cw - 1.36, cy + 0.20, 1.24, 0.28), font_name=font, font_size_pt=10.0, color_hex=PAL["muted"], bold=True, anchor="ctr"))
 
     nr = max(1, len(rows))
@@ -690,11 +690,11 @@ def build_pyramid(seq, slide: Dict[str, Any], slide_idx: int, total: int, font: 
         by = ry + (row_h - bh) / 2.0
         lid = seq.next()
         shapes.append(xml_shape(lid, f"左金字塔条-{i+1}", (mid_x - 0.62 - lw_b, by, lw_b, bh), prst="roundRect", radius_in=0.12, fill_xml=xml_gradient_fill([(0, "93C5FD", 100), (100, "2563EB", 100)], 0)))
-        shapes.append(xml_shape(seq.next(), f"右金字塔条-{i+1}", (mid_x + 0.62, by, rw_b, bh), prst="roundRect", radius_in=0.12, fill_xml=xml_gradient_fill([(0, "5EEAD4", 100), (100, "14B8A6", 100)], 0)))
+        shapes.append(xml_shape(seq.next(), f"右金字塔条-{i+1}", (mid_x + 0.62, by, rw_b, bh), prst="roundRect", radius_in=0.12, fill_xml=xml_gradient_fill([(0, "BFDBFE", 100), (100, "4F9CFF", 100)], 0)))
         anim_ids.append(lid)
         shapes.append(xml_textbox(seq.next(), f"中层标-{i+1}", str(r.get("label", "")), (mid_x - 0.60, ry, 1.20, row_h), font_name=font, font_size_pt=10.5, color_hex=PAL["ink"], bold=True, align="ctr", anchor="ctr"))
         shapes.append(xml_textbox(seq.next(), f"左值-{i+1}", f"{lv:g}%", (mid_x - 0.62 - lw_b - 0.72, ry, 0.64, row_h), font_name=font, font_size_pt=10.5, color_hex=PAL["link"], bold=(i == hi_idx), align="r", anchor="ctr"))
-        shapes.append(xml_textbox(seq.next(), f"右值-{i+1}", f"{rv:g}%", (mid_x + 0.62 + rw_b + 0.08, ry, 0.64, row_h), font_name=font, font_size_pt=10.5, color_hex=PAL["green"], bold=(i == hi_idx), align="l", anchor="ctr"))
+        shapes.append(xml_textbox(seq.next(), f"右值-{i+1}", f"{rv:g}%", (mid_x + 0.62 + rw_b + 0.08, ry, 0.64, row_h), font_name=font, font_size_pt=10.5, color_hex=PAL["link"], bold=(i == hi_idx), align="l", anchor="ctr"))
 
     if has_ins:
         mini = [(str(r.get("label", "")), float(r.get("right", 0)), i == hi_idx) for i, r in enumerate(rows[:5])]

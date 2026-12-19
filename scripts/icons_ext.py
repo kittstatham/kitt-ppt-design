@@ -40,7 +40,7 @@ PAL = {
     "border": "D4E4FA",
     "card_top": "FFFFFF",
     "card_bot": "F8FBFF",
-    "green": "0D7A52",
+    "green": "146A45",
     "green_bar": "10B981",
     "green_bg": "E6F7F0",
     "amber": "895B11",
@@ -51,7 +51,7 @@ PAL = {
     "red_bg": "FEECEF",
 }
 
-MULTI_SERIES = ["1D6EF5", "0EA5E9", "4F46E5", "10B981", "60A5FA", "1554B0"]
+MULTI_SERIES = ["1D6EF5", "4F9CFF", "93C5FD", "1554B0", "BFDBFE", "60A5FA"]
 
 
 def draw_icon_badge(
