@@ -1,4 +1,4 @@
-# DESIGN.md — Kitt PPT Design 统一设计契约 (v3.4.0)
+# DESIGN.md — Kitt PPT Design 统一设计契约 (v3.5.0)
 
 ## 1. Design Identity
 - **Name**: `kitt-ppt-design`
@@ -39,6 +39,7 @@ colors:
   warning-bg: "#FFF3E0"
   danger: "#B42335"
   danger-bg: "#FFECEC"
+  data-neg: "#C8434E"         # 瀑布图减项柱色（克制珊瑚红，WCAG 达标）
 ```
 
 - **三段式缎面白瓷卡片**：`165°` 线性渐变 `0% #FFFFFF → 60% #FAFCFF → 100% #EEF5FF` + `1.05–1.15pt #CFE0F7` 描边 + `#1D6EF5` 蓝色柔影（`alpha 7%–12%`, `blur 10–16pt`, `dist 2.5–4pt`）。默认不加左侧/顶部粗装饰色条。
@@ -53,7 +54,7 @@ colors:
 | `ink-minimal` | `#F5F5F0` | `#E2E8F0` | `#D97706` | `#0F172A` | 极简暗调、人文与管理金句 |
 | `ink-light` | `#0F172A` | `#334155` | `#B45309` | `#F8FAFC` | 留白浅色摄影、宣纸水墨品牌 |
 
-## 4. Slide Types & Geometry (23 Native Types)
+## 4. Slide Types & Geometry (25 Native Types)
 
 | Type ID | 模式 | 核心用途 |
 |---|---|---|
@@ -65,8 +66,10 @@ colors:
 | `apple-spec-compare` | `light` | 苹果关键规格对照页（左 35% 结论 + 右 65% 同维度规格 + 仅推荐列浅蓝渐变） |
 | `apple-stage-roadmap` | `light` | 非对称 30/40/30 阶段叙事路线图（仅当前阶段 40% 皇家蓝反白高亮） |
 | `waterfall` | `light` | 增长桥/利润桥瀑布图（累计和严格校验 + 阶梯连线 + 皇家蓝期末柱） |
-| `funnel` | `light` | 转化漏斗页（严格比例居中漏斗条 + 左侧阶段/右侧转化率 + 可选洞察卡） |
-| `quadrant` | `light` | 2×2 业务战略四象限矩阵（十字中轴 + 仅焦点象限浅蓝连续渐变高亮） |
+| `funnel` | `light` | 转化漏斗页（严格比例居中漏斗条 + 独立对齐数值/转化率列 + 可选洞察卡） |
+| `bullet` | `light` | 目标达成子弹图（定性区间带 + 实际条 + 墨蓝目标基准竖线 + 达成率） |
+| `stacked-bar` | `light` | 100% 结构占比堆叠横条（2–4 段同色系蓝阶，严格校验加总 100%） |
+| `quadrant` | `light` | 2×2 业务战略四象限矩阵（十字中轴 + 焦点象限深蓝策略标签高亮） |
 | `bento-grid` | `light` | 浅蓝白 Apple Bento 非对称数据总览（白瓷卡 + 数学比例进度条 + 皇家蓝焦点卡） |
 | `compare-columns` | `light` | 2–3 列同级重点列五段连续渐变对照 + 缎面子卡 |
 | `role-matrix` | `light` | 三方角色职责矩阵 + 图例 + 跨列浅蓝虚线扫读 |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hardened 13+ point OOXML, Blue-White hygiene, calligraphy & restyling QA gate (v3.4.0).
+"""Hardened 13+ point OOXML, Blue-White hygiene, calligraphy & restyling QA gate (v3.5.0).
 
 Uses only Python stdlib + Pillow (and optional `soffice` for multi-slide PNG preview rendering).
 """
@@ -215,6 +215,8 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
         add(f"rows[{i}].value", row.get("value"))
         add(f"rows[{i}].unit", row.get("unit"))
         add(f"rows[{i}].delta", row.get("delta"))
+        add(f"rows[{i}].actual_text", row.get("actual_text"))
+        add(f"rows[{i}].target_text", row.get("target_text"))
         for j, cell in enumerate(row.get("cells", []), start=1):
             add(f"rows[{i}].cells[{j}].title", cell.get("title"))
             add(f"rows[{i}].cells[{j}].body", cell.get("body"))
@@ -301,6 +303,8 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
         add(f"quadrants[{i}].title", q.get("title"))
         add(f"quadrants[{i}].tag", q.get("tag"))
         add(f"quadrants[{i}].items", q.get("items"))
+    for i, s_name in enumerate(slide_spec.get("series", []), start=1):
+        add(f"series[{i}]", s_name)
     return out
 
 
