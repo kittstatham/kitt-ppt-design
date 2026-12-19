@@ -26,7 +26,7 @@ metadata:
 
 | 模式与使用场景 | 必读规范 | 核心脚本与示例 |
 |---|---|---|
-| **模式 A：蓝白整套汇报 / 单页方案**（`deep` 或 `light`） | [DESIGN.md](./DESIGN.md) · [蓝白页型规范](./references/blue-white-slides.md) | `scripts/build_ppt.py` · [整套示例 Spec](./examples/full-deck-spec.json) · [融合样稿](./assets/kitt-ppt-showcase.pptx) |
+| **模式 A：蓝白整套汇报 / 单页方案**（`deep` 或 `light`） | [DESIGN.md](./DESIGN.md) · [蓝白页型规范](./references/blue-white-slides.md) | `scripts/build_ppt.py` · [全量 25 页模板 Spec](./examples/full-deck-spec.json) · [25 页全量模板母本](./assets/kitt-ppt-templates-25.pptx) |
 | **模式 B：大场景摄影书法结尾金句页**（5 种构图 + 双版本） | [结尾金句规范](./references/design-system.md) · [摄影意象](./references/golden-photography.md) · [生图配方](./references/prompt-recipes.md) | `scripts/extract_calligraphy.py` · `scripts/build_ppt.py --emit-both` · [书法样页](./assets/closing-quote-calligraphy.pptx) |
 | **模式 C：既有企业 PPT 局部美化与母版保护** | [既有 PPT 美化指南](./references/restyling-guide.md) | `scripts/restyle_slide.py` · `scripts/audit_ppt.py --preserve-from <orig.pptx> --preserve-names ...` |
 
@@ -38,7 +38,7 @@ metadata:
    - **浅蓝白（`light`，默认）**：浅蓝开场、墨蓝正文（`#0F2A52`）、三段式缎面白瓷卡（无左/顶粗装饰条）、五段连续纵向渐变重点列、三方角色矩阵、浅蓝收尾。适合方案汇报、一页纸对照、架构评审与既有 PPT 局部美化。
    - **深蓝白（`deep`）**：深海蓝三段渐变封面与收尾 + 墨蓝保护层反白结论 + 白浮正文卡。适合高管重点汇报、成果总览与季度复盘。
 2. **25 种原生页型按需组合（亮/暗实景封面与书法收尾 + 浅蓝白商业数据图 + 苹果风排版 + 招牌蓝白卡片）**：
-   - **商业数据与战略图型（5 种，已合入 [18 页完整样稿](./assets/kitt-ppt-showcase.pptx)）**：`waterfall`（增长桥/利润桥瀑布图）· `funnel`（转化漏斗 + 洞察卡）· `bullet`（目标达成子弹图）· `stacked-bar`（100% 结构占比堆叠横条）· `quadrant`（2×2 业务四象限战略矩阵）。
+   - **商业数据与战略图型（5 种，已全量纳入 [25 页模板母本](./assets/kitt-ppt-templates-25.pptx)）**：`waterfall`（增长桥/利润桥瀑布图）· `funnel`（转化漏斗 + 洞察卡）· `bullet`（目标达成子弹图）· `stacked-bar`（100% 结构占比堆叠横条）· `quadrant`（2×2 业务四象限战略矩阵）。
    - **苹果风浅蓝白模板（6 种）**：`apple-section-divider`（极简大字章节过渡）· `apple-bar-chart`（开放式严格比例水平对比柱状图）· `apple-bento-6`（真六格全景 Bento + 竖柱趋势卡）· `apple-feature-open`（开放三列核心能力）· `apple-spec-compare`（同维度关键规格对照）· `apple-stage-roadmap`（30/40/30 非对称阶段叙事）。
    - **开闭幕与招牌卡片页型（10 种）**：`cover`（冷蓝大场景实景摄影封面 / 浅蓝白缎面 / 深蓝白瑞士栅格）· `bento-grid`（浅蓝白 Apple Bento 数据展示）· `compare-columns`（浅蓝白五段连续纵向渐变重点列）· `role-matrix`（三方职责矩阵 + 跨列虚线）· `contrast-split`（浅蓝白前后强对比大数字页）· `agenda`（目录）· `kpi-cards`（KPI 总览）· `timeline`（阶段路线图）· `summary`（行动收尾）· `closing-quote`（暖金摄影书法结尾金句页）。
    - **无卡片编辑式页型（4 种）**：`statement`（核心观点宣言）· `hero-metric`（88–108pt 超大数字）· `metric-ledger`（纵向细线指标账单）· `split-statement`（瑞士左右观点分屏）。
