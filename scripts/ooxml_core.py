@@ -289,6 +289,8 @@ def xml_textbox(
     validate_enum(anchor, VALID_ANCHORS, "anchor")
     x, y, w, h = [in_to_emu(v) for v in box_in]
     l_ins, t_ins, r_ins, b_ins = [in_to_emu(v) for v in ins_in]
+    if 0 < line_spacing_pct < 1000:
+        line_spacing_pct = int(line_spacing_pct * 1000)
     sz = int(round(font_size_pt * 100))
     b_val = "1" if bold else "0"
     spc_attr = f' spc="{int(char_spacing)}"' if char_spacing else ""
@@ -362,6 +364,8 @@ def xml_rich_textbox(
     validate_enum(anchor, VALID_ANCHORS, "anchor")
     x, y, w, h = [in_to_emu(v) for v in box_in]
     l_ins, t_ins, r_ins, b_ins = [in_to_emu(v) for v in ins_in]
+    if 0 < line_spacing_pct < 1000:
+        line_spacing_pct = int(line_spacing_pct * 1000)
     aft_val = int(round(spc_aft_pt * 100))
 
     p_xmls: List[str] = []

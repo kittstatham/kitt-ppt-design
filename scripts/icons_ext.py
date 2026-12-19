@@ -140,64 +140,38 @@ def draw_human_silhouette(seq, x: float, y: float, w: float, h: float, col: str)
     return hid, [head, body]
 
 
-def draw_html_header(seq, slide: Dict[str, Any], slide_idx: int, total: int, font: str) -> List[str]:
-    """1:1 HTML dashboard header: blue-cyan vertical bar + bold title + EN subheader + right takeaway."""
-    shapes: List[str] = []
-    # Vertical blue-cyan gradient accent bar (safe top >= 0.52)
-    shapes.append(
-        xml_shape(
-            seq.next(),
-            "页眉竖条",
-            (0.68, 0.54, 0.07, 0.62),
-            prst="roundRect",
-            radius_in=0.03,
-            fill_xml=xml_gradient_fill([(0, PAL["blue"], 100), (100, PAL["cyan"], 100)], 270),
-        )
-    )
-    title = str(slide.get("title", "")).strip()
-    en_sub = str(slide.get("en_subtitle") or slide.get("kicker", "")).strip().upper()
-    takeaway_top = str(slide.get("header_note") or slide.get("subtitle", "")).strip()
+def nice_axis_max(vmax: float, ticks: int = 4) -> float:
+    """Compute a clean human-friendly axis ceiling (multiples of 1/2/2.5/5 * 10^n)."""
+    if vmax <= 0:
+        return 100.0
+    raw_step = (vmax * 1.12) / max(1, ticks)
+    mag = 10.0 ** math.floor(math.log10(raw_step))
+    norm = raw_step / mag
+    for nice in (1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0):
+        if norm <= nice:
+            return nice * mag * ticks
+    return 10.0 * mag * ticks
 
-    shapes.append(
-        xml_textbox(
-            seq.next(),
-            "页主标题",
-            title,
-            (0.86, 0.50, 8.60 if takeaway_top else 10.60, 0.44),
-            font_name=font,
-            font_size_pt=21.0,
-            color_hex=PAL["ink"],
-            bold=True,
-            anchor="ctr",
-        )
-    )
-    if en_sub:
+
+def draw_html_header(seq, slide: Dict[str, Any], slide_idx: int, total: int, font: str) -> List[str]:
+    """Unified 54-slide executive header matching P02-P24 (clean pill kicker + 22pt bold title + slide number)."""
+    shapes: List[str] = []
+    kicker = str(slide.get("kicker", "")).strip()
+    title = str(slide.get("title", "")).strip()
+    if kicker:
+        kw = min(3.4, max(1.35, len(kicker) * 0.145 + 0.52))
         shapes.append(
-            xml_textbox(
+            xml_pill_badge(
                 seq.next(),
-                "页眉英标",
-                en_sub,
-                (0.86, 0.94, 5.20, 0.24),
-                font_name=font,
-                font_size_pt=9.5,
-                color_hex=PAL["link"],
-                bold=True,
-                char_spacing=120,
-                anchor="ctr",
-            )
-        )
-    if takeaway_top:
-        shapes.append(
-            xml_textbox(
-                seq.next(),
-                "右上结论",
-                takeaway_top,
-                (9.40, 0.54, 2.35, 0.54),
+                "页眉标签",
+                kicker,
+                (0.68, 0.50, kw, 0.30),
+                PAL["tint"],
+                PAL["link"],
+                "B8D4FA",
                 font_name=font,
                 font_size_pt=10.0,
-                color_hex=PAL["muted"],
-                align="r",
-                anchor="ctr",
+                bold=True,
             )
         )
     shapes.append(
@@ -205,7 +179,7 @@ def draw_html_header(seq, slide: Dict[str, Any], slide_idx: int, total: int, fon
             seq.next(),
             "页码",
             f"{slide_idx:02d} / {total:02d}",
-            (11.82, 0.52, 0.85, 0.28),
+            (11.65, 0.50, 1.00, 0.30),
             font_name=font,
             font_size_pt=10.0,
             color_hex=PAL["muted"],
@@ -214,6 +188,20 @@ def draw_html_header(seq, slide: Dict[str, Any], slide_idx: int, total: int, fon
             anchor="ctr",
         )
     )
+    if title:
+        shapes.append(
+            xml_textbox(
+                seq.next(),
+                "页主标题",
+                title,
+                (0.68, 0.88, 11.95, 0.44),
+                font_name=font,
+                font_size_pt=22.0,
+                color_hex=PAL["ink"],
+                bold=True,
+                anchor="ctr",
+            )
+        )
     return shapes
 
 
@@ -271,48 +259,13 @@ def draw_html_insight_panel(
     if body:
         shapes.append(xml_textbox(seq.next(), "洞察说明", body, (x + 0.22, y + 1.66, w - 0.44, 1.12), font_name=font, font_size_pt=10.5, color_hex=PAL["muted"], line_spacing_pct=136000, anchor="t"))
 
+    # Clean executive insight layout: remove redundant boilerplate mini-charts, give breathing space & crisp dividers
     bullets = ins.get("bullets") or []
-    by = y + 2.74
-    for i, b in enumerate(bullets[:3], 1):
-        shapes.append(xml_shape(seq.next(), f"要点点-{i}", (x + 0.24, by + (i - 1) * 0.30 + 0.10, 0.07, 0.07), prst="ellipse", fill_xml=xml_solid_fill(PAL["blue"])))
-        shapes.append(xml_textbox(seq.next(), f"洞察要点-{i}", str(b), (x + 0.38, by + (i - 1) * 0.30, w - 0.60, 0.28), font_name=font, font_size_pt=9.5, color_hex=PAL["ink"], anchor="ctr"))
-
-    # Bottom mini bar chart inside soft ice-blue rounded box (1:1 HTML detail!)
-    if mini_bars:
-        my = y + h - 1.50
-        shapes.append(xml_shape(seq.next(), "迷你图底盒", (x + 0.18, my, w - 0.36, 1.34), prst="roundRect", radius_in=0.10, fill_xml=xml_solid_fill("F4F8FF")))
-        shapes.append(xml_textbox(seq.next(), "迷你图标", "分布对比 · TOP 预览", (x + 0.30, my + 0.08, w - 0.60, 0.24), font_name=font, font_size_pt=9.5, color_hex=PAL["muted"], bold=True, anchor="ctr"))
-        bx0, by_base, bw_all, bh_max = x + 0.28, y + h - 0.42, w - 0.56, 0.72
-        nb = min(7, len(mini_bars))
-        vmax = max((float(v) for _, v, _ in mini_bars[:nb]), default=1.0) or 1.0
-        step = bw_all / nb
-        bar_w = min(0.28, step * 0.56)
-        for bi, (lbl, val_n, hi) in enumerate(mini_bars[:nb]):
-            bh = max(0.08, bh_max * float(val_n) / vmax)
-            bx = bx0 + bi * step + (step - bar_w) / 2.0
-            shapes.append(
-                xml_shape(
-                    seq.next(),
-                    f"迷你柱-{bi+1}",
-                    (bx, by_base - bh, bar_w, bh),
-                    prst="roundRect",
-                    radius_in=0.03,
-                    fill_xml=xml_solid_fill(PAL["blue"] if hi else "BFDBFE"),
-                )
-            )
-            if hi or nb <= 5:
-                shapes.append(
-                    xml_textbox(
-                        seq.next(),
-                        f"迷你标-{bi+1}",
-                        str(lbl)[:4],
-                        (bx - 0.14, by_base + 0.02, bar_w + 0.28, 0.22),
-                        font_name=font,
-                        font_size_pt=8.5,
-                        color_hex=PAL["link"] if hi else PAL["muted"],
-                        bold=hi,
-                        align="ctr",
-                        anchor="ctr",
-                    )
-                )
+    if bullets:
+        div_y = y + h - 0.36 - len(bullets[:3]) * 0.48
+        shapes.append(xml_shape(seq.next(), "洞察分割线", (x + 0.22, div_y - 0.14, w - 0.44, 0.012), prst="rect", fill_xml=xml_solid_fill("DCE8FA")))
+        for i, b in enumerate(bullets[:3], 1):
+            by_i = div_y + (i - 1) * 0.46
+            shapes.append(xml_shape(seq.next(), f"要点点-{i}", (x + 0.24, by_i + 0.14, 0.08, 0.08), prst="ellipse", fill_xml=xml_solid_fill(PAL["blue"])))
+            shapes.append(xml_textbox(seq.next(), f"洞察要点-{i}", str(b), (x + 0.40, by_i, w - 0.62, 0.38), font_name=font, font_size_pt=10.5, color_hex=PAL["ink"], line_spacing_pct=130000, anchor="ctr"))
     return sid, shapes
