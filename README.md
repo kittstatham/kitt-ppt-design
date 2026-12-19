@@ -22,7 +22,7 @@
 以下为同一份 **25 页全量模板母本** 的总览（完整覆盖全部 25 种原生可编辑页型：浅蓝科技地球封面、目录议程、章节过渡、核心观点宣言、超大单指标、KPI 指标卡、Bento 数据总览、水平柱状图、六格全景、增长桥瀑布图、转化漏斗、目标子弹图、100% 堆叠占比、五段渐变对照、三方职责矩阵、三列能力、规格对照、前后对比、四象限矩阵、左右分栏论点、时间轴、阶段路线、指标账单、总结行动与书法收尾；正文全为原生可编辑形状与文本，P25 书法主标为可移动/替换的透明 PNG，支持 `--emit-both` 同步输出全文本可编辑替代版）：
 
 <p align="center">
-  <img src="examples/preview-templates-25-v352.png" alt="kitt-ppt-design 25 页全量模板母本总览" />
+  <img src="examples/preview-templates-25-v353.png" alt="kitt-ppt-design 25 页全量模板母本总览" />
   <br />
   <sub><strong>25 页全量模板母本总览</strong> · 原生可编辑 OOXML，零 <code>python-pptx</code> 依赖 · <a href="./assets/kitt-ppt-templates-25.pptx">下载 25 页全量模板 (.pptx)</a> · <a href="./assets/closing-quote-calligraphy.pptx">书法结尾样页 (.pptx)</a></sub>
 </p>
@@ -156,7 +156,7 @@ kitt-ppt-design/
 └── examples/
     ├── full-deck-spec.json            # 全量 25 页可复用模板 Spec
     ├── sample-spec.json               # 结尾金句页示例 Spec
-    ├── preview-templates-25-v352.png  # 25 页全量模板母本 Contact Sheet 预览图
+    ├── preview-templates-25-v353.png  # 25 页全量模板母本 Contact Sheet 预览图
     ├── preview-photo-cover.png        # 冷蓝大场景实景摄影封面预览图
     ├── preview-bento-grid.png         # 浅蓝白 Apple Bento 数据总览预览图
     ├── preview-contrast-split.png     # 浅蓝白前后强对比预览图
