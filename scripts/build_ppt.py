@@ -591,7 +591,7 @@ def build_cover(
         title_col = BW["ink"] if is_light_photo else "FFFFFF"
         sub_col = BW["muted"] if is_light_photo else "DCE8FA"
         take_col = BW["ink"] if is_light_photo else "E6F0FF"
-        meta_col = BW["muted"] if is_light_photo else "C8DCFA"
+        meta_col = BW["ink"] if is_light_photo else "C8DCFA"
         scrim_col = "F4F9FF" if is_light_photo else "061329"
 
         scrim_mode = slide.get("scrim", "auto")
@@ -696,12 +696,13 @@ def build_cover(
                 )
             )
         if meta:
+            meta_y = 5.76 if is_light_photo else 6.28
             shapes.append(
                 xml_textbox(
                     seq.next(),
                     "封面落款",
                     meta,
-                    (0.95, 6.28, 6.60, 0.34),
+                    (0.95, meta_y, 6.60, 0.34),
                     font_name=font,
                     font_size_pt=12.0,
                     color_hex=meta_col,
