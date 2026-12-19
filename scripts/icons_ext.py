@@ -247,7 +247,8 @@ def draw_html_insight_panel(
     sid, card = draw_satin_card(seq, "右侧解读卡", box)
     shapes = [card]
 
-    # Top icon + tag
+    # Top blue accent hairline + icon + tag (1:1 HTML detail)
+    shapes.append(xml_shape(seq.next(), "解读卡顶线", (x + 0.04, y, w - 0.08, 0.045), prst="roundRect", radius_in=0.02, fill_xml=xml_solid_fill(PAL["blue"])))
     shapes.extend(draw_icon_badge(seq, icon_kind, x + 0.22, y + 0.22, size=0.30, bg_hex=PAL["tint"], fg_hex=PAL["link"], rounded=0.07))
     tag = str(ins.get("tag", "核心洞察"))
     shapes.append(
@@ -276,12 +277,12 @@ def draw_html_insight_panel(
         shapes.append(xml_shape(seq.next(), f"要点点-{i}", (x + 0.24, by + (i - 1) * 0.30 + 0.10, 0.07, 0.07), prst="ellipse", fill_xml=xml_solid_fill(PAL["blue"])))
         shapes.append(xml_textbox(seq.next(), f"洞察要点-{i}", str(b), (x + 0.38, by + (i - 1) * 0.30, w - 0.60, 0.28), font_name=font, font_size_pt=9.5, color_hex=PAL["ink"], anchor="ctr"))
 
-    # Bottom mini bar chart (signature detail of the HTML dashboard!)
+    # Bottom mini bar chart inside soft ice-blue rounded box (1:1 HTML detail!)
     if mini_bars:
-        my = y + h - 1.44
-        shapes.append(xml_shape(seq.next(), "迷你图分割线", (x + 0.22, my, w - 0.44, 0.012), prst="rect", fill_xml=xml_solid_fill("DCE8FA")))
-        shapes.append(xml_textbox(seq.next(), "迷你图标", "分布对比 · TOP 预览", (x + 0.22, my + 0.08, w - 0.44, 0.24), font_name=font, font_size_pt=9.5, color_hex=PAL["muted"], bold=True, anchor="ctr"))
-        bx0, by_base, bw_all, bh_max = x + 0.24, y + h - 0.34, w - 0.48, 0.72
+        my = y + h - 1.50
+        shapes.append(xml_shape(seq.next(), "迷你图底盒", (x + 0.18, my, w - 0.36, 1.34), prst="roundRect", radius_in=0.10, fill_xml=xml_solid_fill("F4F8FF")))
+        shapes.append(xml_textbox(seq.next(), "迷你图标", "分布对比 · TOP 预览", (x + 0.30, my + 0.08, w - 0.60, 0.24), font_name=font, font_size_pt=9.5, color_hex=PAL["muted"], bold=True, anchor="ctr"))
+        bx0, by_base, bw_all, bh_max = x + 0.28, y + h - 0.42, w - 0.56, 0.72
         nb = min(7, len(mini_bars))
         vmax = max((float(v) for _, v, _ in mini_bars[:nb]), default=1.0) or 1.0
         step = bw_all / nb

@@ -22,9 +22,9 @@
 以下为同一份 **54 页全量模板母本** 的总览（完整覆盖全部 **54 种原生可编辑页型** + 原生 OOXML 页间切换与图表入场动效 + 100% 免费可商用 `Alibaba PuHuiTi` + `Barlow` 字体；P54 书法主标为可移动/替换的透明 PNG，支持 `--emit-both` 同步输出全文本可编辑替代版）：
 
 <p align="center">
-  <img src="examples/preview-templates-54-p1-v361.png" alt="kitt-ppt-design 54 页全量模板母本总览（P01-P27）" />
+  <img src="examples/preview-templates-54-p1-v362.png" alt="kitt-ppt-design 54 页全量模板母本总览（P01-P27）" />
   <br />
-  <img src="examples/preview-templates-54-p2-v361.png" alt="kitt-ppt-design 54 页全量模板母本总览（P28-P54）" />
+  <img src="examples/preview-templates-54-p2-v362.png" alt="kitt-ppt-design 54 页全量模板母本总览（P28-P54）" />
   <br />
   <sub><strong>54 页全量模板母本总览</strong> · 原生可编辑 OOXML + 动效，零 <code>python-pptx</code> 依赖 · <a href="./assets/kitt-ppt-templates-54.pptx">下载 54 页全量模板 (.pptx)</a> · <a href="./assets/closing-quote-calligraphy.pptx">书法结尾样页 (.pptx)</a></sub>
 </p>
@@ -160,8 +160,8 @@ kitt-ppt-design/
 └── examples/
     ├── full-deck-spec.json            # 全量 54 页可复用模板 Spec
     ├── sample-spec.json               # 结尾金句页示例 Spec
-    ├── preview-templates-54-p1-v361.png  # 54 页全量模板母本 Contact Sheet（P01-P27）
-    ├── preview-templates-54-p2-v361.png  # 54 页全量模板母本 Contact Sheet（P28-P54）
+    ├── preview-templates-54-p1-v362.png  # 54 页全量模板母本 Contact Sheet（P01-P27）
+    ├── preview-templates-54-p2-v362.png  # 54 页全量模板母本 Contact Sheet（P28-P54）
     ├── preview-photo-cover.png        # 冷蓝大场景实景摄影封面预览图
     ├── preview-bento-grid.png         # 浅蓝白 Apple Bento 数据总览预览图
     ├── preview-contrast-split.png     # 浅蓝白前后强对比预览图
