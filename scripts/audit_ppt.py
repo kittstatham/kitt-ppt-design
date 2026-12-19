@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hardened 13+ point OOXML, Blue-White hygiene, calligraphy & restyling QA gate (v3.3.1).
+"""Hardened 13+ point OOXML, Blue-White hygiene, calligraphy & restyling QA gate (v3.4.0).
 
 Uses only Python stdlib + Pillow (and optional `soffice` for multi-slide PNG preview rendering).
 """
@@ -172,7 +172,7 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
         "title", "inline_text", "subtitle", "takeaway", "lead", "kicker", "footer",
         "value", "unit", "metric_label", "delta", "context",
         "left_kicker", "left_statement", "left_note",
-        "number", "thesis_title", "thesis_body",
+        "number", "thesis_title", "thesis_body", "x_axis", "y_axis",
     ):
         add(k, slide_spec.get(k))
 
@@ -222,6 +222,8 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
         add(f"steps[{i}].phase", st.get("phase"))
         add(f"steps[{i}].title", st.get("title"))
         add(f"steps[{i}].body", st.get("body"))
+        add(f"steps[{i}].label", st.get("label"))
+        add(f"steps[{i}].value", st.get("value"))
     for i, act in enumerate(slide_spec.get("actions", []), start=1):
         add(f"actions[{i}].tag", act.get("tag"))
         add(f"actions[{i}].title", act.get("title"))
@@ -286,6 +288,19 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
         add(f"stages[{i}].phase", st.get("phase"))
         add(f"stages[{i}].title", st.get("title"))
         add(f"stages[{i}].deliverables", st.get("deliverables"))
+        add(f"stages[{i}].label", st.get("label"))
+        add(f"stages[{i}].value", st.get("value"))
+        add(f"stages[{i}].rate", st.get("rate"))
+    insight = slide_spec.get("insight")
+    if isinstance(insight, dict):
+        add("insight.eyebrow", insight.get("eyebrow"))
+        add("insight.value", insight.get("value"))
+        add("insight.label", insight.get("label"))
+        add("insight.points", insight.get("points"))
+    for i, q in enumerate(slide_spec.get("quadrants", []), start=1):
+        add(f"quadrants[{i}].title", q.get("title"))
+        add(f"quadrants[{i}].tag", q.get("tag"))
+        add(f"quadrants[{i}].items", q.get("items"))
     return out
 
 

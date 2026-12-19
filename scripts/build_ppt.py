@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""All-in-one 16:9 OOXML PPTX builder (stdlib + Pillow only) for kitt-ppt-design v3.3.1.
+"""All-in-one 16:9 OOXML PPTX builder (stdlib + Pillow only) for kitt-ppt-design v3.4.0.
 
 Enforces:
   - Strict capacity & schema validation (zero silent truncation of business content).
   - Full XML escaping (text + attributes) and pre-write XML parse verification.
   - Real Pillow-measured pill/text width allocation, math-true chart scaling, and minimum card height checks.
-  - Full backward compatibility with v2.0–v3.2 specs across all 20 native slide types.
+  - Full backward compatibility with v2.0–v3.3 specs across all 23 native slide types.
 """
 
 from __future__ import annotations
@@ -336,6 +336,50 @@ def validate_slide_capacity(slide_idx: int, stype: str, slide: Dict[str, Any]) -
             raise ValueError(f"Slide {slide_idx} (apple-stage-roadmap): at most 1 stage may set active=true (got {act_cnt}).")
         for si, st in enumerate(stages, start=1):
             check_bounds(f"stages[{si}].deliverables", st.get("deliverables", []), 1, 2)
+    elif stype == "waterfall":
+        steps = slide.get("steps", [])
+        check_bounds("steps", steps, 3, 8)
+        running = 0.0
+        for si, st in enumerate(steps, start=1):
+            v = st.get("numeric")
+            kind = str(st.get("kind", "pos")).lower()
+            if not isinstance(v, (int, float)):
+                raise ValueError(f"Slide {slide_idx} (waterfall): steps[{si}].numeric must be a number.")
+            if kind not in ("total", "pos", "neg"):
+                raise ValueError(f"Slide {slide_idx} (waterfall): steps[{si}].kind must be 'total', 'pos', or 'neg'.")
+            if kind == "total":
+                if si == 1:
+                    if v < 0:
+                        raise ValueError(f"Slide {slide_idx} (waterfall): starting total must be >= 0.")
+                    running = float(v)
+                else:
+                    if abs(float(v) - running) > max(0.05, abs(running) * 0.005):
+                        raise ValueError(
+                            f"Slide {slide_idx} (waterfall): steps[{si}] total={v} does not match running sum={running:.2f}."
+                        )
+            else:
+                running += float(v) if kind == "pos" else -abs(float(v))
+    elif stype == "funnel":
+        stages = slide.get("stages", [])
+        check_bounds("stages", stages, 3, 6)
+        prev_v: Optional[float] = None
+        for si, st in enumerate(stages, start=1):
+            v = st.get("numeric")
+            if not isinstance(v, (int, float)) or v < 0:
+                raise ValueError(f"Slide {slide_idx} (funnel): stages[{si}].numeric must be >= 0.")
+            if si == 1 and v <= 0:
+                raise ValueError(f"Slide {slide_idx} (funnel): top stage numeric must be > 0.")
+            if prev_v is not None and float(v) > prev_v:
+                raise ValueError(f"Slide {slide_idx} (funnel): stages[{si}].numeric ({v}) exceeds previous stage ({prev_v}).")
+            prev_v = float(v)
+    elif stype == "quadrant":
+        quads = slide.get("quadrants", [])
+        check_bounds("quadrants", quads, 4, 4)
+        hi_cnt = sum(1 for q in quads if q.get("highlight"))
+        if hi_cnt > 1:
+            raise ValueError(f"Slide {slide_idx} (quadrant): at most 1 quadrant may set highlight=true (got {hi_cnt}).")
+        for qi, q in enumerate(quads, start=1):
+            check_bounds(f"quadrants[{qi}].items", q.get("items", []), 1, 4)
 
 
 def add_standard_header(
@@ -2250,6 +2294,269 @@ def build_apple_stage_roadmap(slide: Dict[str, Any], style: str, font: str, slid
     return LIGHT_PAGE_BG, shapes
 
 
+def build_waterfall(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Light Blue-White growth/profit bridge waterfall chart (strict running-sum math, dashed connectors, royal-blue final total)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    top = add_standard_header(shapes, seq, slide, font, slide_no, total, draw_divider=False)
+
+    steps = slide.get("steps", [])
+    n = len(steps)
+
+    # Compute exact [y0, y1] cumulative intervals in data units
+    intervals: List[Tuple[float, float, str]] = []
+    running = 0.0
+    for idx, st in enumerate(steps):
+        kind = str(st.get("kind", "pos")).lower()
+        v = float(st["numeric"])
+        if kind == "total":
+            if idx == 0:
+                running = v
+            intervals.append((0.0, running, "total_start" if idx == 0 else "total_end"))
+        elif kind == "pos":
+            nxt = running + v
+            intervals.append((running, nxt, "pos"))
+            running = nxt
+        else:
+            nxt = running - abs(v)
+            intervals.append((nxt, running, "neg"))
+            running = nxt
+
+    data_min = min(0.0, min(a for a, _, _ in intervals))
+    data_max = max(max(b for _, b, _ in intervals), 1e-6)
+    span = (data_max - data_min) * 1.14  # 14% headroom for top value labels
+
+    chart_top = top + 0.42
+    chart_bottom = (6.02 if slide.get("footer") else 6.26)
+    chart_h = chart_bottom - chart_top
+
+    def val_to_y(val: float) -> float:
+        return chart_bottom - ((val - data_min) / span) * chart_h
+
+    zero_y = val_to_y(0.0)
+    # Crisp horizontal baseline
+    shapes.append(
+        xml_shape(seq.next(), "瀑布基线", (0.75, zero_y, 11.83, 0.015), prst="rect", radius_in=None, fill_xml=xml_solid_fill("CBD8EA"))
+    )
+
+    slot_w = 11.83 / n
+    bar_w = min(1.28, slot_w * 0.56)
+
+    for idx, (st, (lo, hi, role)) in enumerate(zip(steps, intervals), start=1):
+        cx = 0.75 + (idx - 1) * slot_w + (slot_w - bar_w) / 2.0
+        y_hi = val_to_y(hi)
+        y_lo = val_to_y(lo)
+        bh = max(0.04, y_lo - y_hi)
+
+        if role == "total_end":
+            fill_xml = xml_gradient_fill([(0, "092B7A", None), (52, "1248B8", None), (100, "1D5ED6", None)], 135.0)
+            eff_xml = xml_blue_shadow("1D6EF5", 16, 12, 3.5)
+            val_col = BW["link"]
+        elif role == "total_start":
+            fill_xml = xml_solid_fill("B2C6E0")
+            eff_xml = ""
+            val_col = BW["muted"]
+        elif role == "pos":
+            fill_xml = xml_solid_fill("2563EB")
+            eff_xml = xml_blue_shadow("1D6EF5", 9, 10, 2.5)
+            val_col = BW["link"]
+        else:
+            fill_xml = xml_solid_fill("C8434E")
+            eff_xml = ""
+            val_col = "B42335"
+
+        shapes.append(
+            xml_shape(seq.next(), f"瀑布柱-{idx}", (cx, y_hi, bar_w, bh), prst="roundRect", radius_in=0.07, fill_xml=fill_xml, effect_xml=eff_xml)
+        )
+        # Value label right above bar top
+        shapes.append(
+            xml_textbox(seq.next(), f"瀑布数值-{idx}", str(st.get("value", st["numeric"])), (cx - 0.18, y_hi - 0.34, bar_w + 0.36, 0.30), font_name=font, font_size_pt=13.5 if role == "total_end" else 12.5, color_hex=val_col, bold=True, align="ctr", anchor="b")
+        )
+        # Category label below baseline
+        shapes.append(
+            xml_textbox(seq.next(), f"瀑布标签-{idx}", str(st.get("label", "")), (cx - 0.22, chart_bottom + 0.10, bar_w + 0.44, 0.44), font_name=font, font_size_pt=12.0, color_hex=BW["ink"] if role.startswith("total") else BW["muted"], bold=role == "total_end", align="ctr", anchor="t")
+        )
+        # Dashed horizontal connector from this bar's ending level to next bar
+        if idx < n:
+            end_level = lo if role == "neg" else hi
+            conn_y = val_to_y(end_level)
+            next_cx = 0.75 + idx * slot_w + (slot_w - bar_w) / 2.0
+            conn_w = max(0.05, next_cx - (cx + bar_w))
+            shapes.append(
+                xml_shape(seq.next(), f"瀑布连线-{idx}", (cx + bar_w, conn_y, conn_w, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill("B8D4FA"))
+            )
+
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
+def build_funnel(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Light Blue-White conversion funnel (math-true centered bars, clean outside labels + optional right insight card)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    top = add_standard_header(shapes, seq, slide, font, slide_no, total, draw_divider=False)
+
+    stages = slide.get("stages", [])
+    n = len(stages)
+    v_top = float(stages[0]["numeric"])
+    insight = slide.get("insight")
+    has_insight = isinstance(insight, dict) and bool(str(insight.get("value", "")).strip() or insight.get("points"))
+
+    y_start = top + 0.26
+    y_end = 6.46 if slide.get("footer") else 6.76
+    avail_h = y_end - y_start
+    row_h = avail_h / n
+    bar_h = min(0.54, max(0.32, row_h * 0.56))
+
+    # Left label | centered funnel bar | right figure + conversion rate
+    if has_insight:
+        lbl_x, lbl_w = 0.75, 1.85
+        bar_area_x, bar_area_w = 2.72, 4.18
+        val_x, val_w = 7.04, 1.92
+        ins_x, ins_w = 9.20, 3.38
+    else:
+        lbl_x, lbl_w = 0.75, 2.30
+        bar_area_x, bar_area_w = 3.22, 6.40
+        val_x, val_w = 9.82, 2.76
+        ins_x, ins_w = 0.0, 0.0
+
+    # Progressive royal-to-sky blue ramp (top deepest, bottom softest)
+    ramp = ["0D3896", "1554B0", "1D6EF5", "4A90F7", "7BB2FA", "A5CBFC"]
+
+    for idx, st in enumerate(stages, start=1):
+        cy = y_start + (idx - 1) * row_h + row_h / 2.0
+        v = float(st["numeric"])
+        ratio = (v / v_top) if v_top > 0 else 0.0
+        bw = bar_area_w * ratio
+        bx = bar_area_x + (bar_area_w - bw) / 2.0
+        col = ramp[min(idx - 1, len(ramp) - 1)]
+
+        shapes.append(
+            xml_textbox(seq.next(), f"漏斗阶段-{idx}", str(st.get("label", "")), (lbl_x, cy - 0.22, lbl_w, 0.44), font_name=font, font_size_pt=13.5, color_hex=BW["ink"], bold=True, align="r", anchor="ctr")
+        )
+        # Subtle full-width guide track
+        shapes.append(
+            xml_shape(seq.next(), f"漏斗轨-{idx}", (bar_area_x, cy - bar_h / 2.0, bar_area_w, bar_h), prst="roundRect", radius_in=0.08, fill_xml=xml_solid_fill("E8F1FD"))
+        )
+        if bw > 0:
+            shapes.append(
+                xml_shape(seq.next(), f"漏斗条-{idx}", (bx, cy - bar_h / 2.0, bw, bar_h), prst="roundRect", radius_in=0.08, fill_xml=xml_solid_fill(col), effect_xml=xml_blue_shadow("1D6EF5", 8, 10, 2.5) if idx == 1 else "")
+            )
+        val_str = str(st.get("value", v))
+        rate_str = str(st.get("rate", f"{ratio * 100:.1f}%")).strip()
+        runs: List[Dict[str, object]] = [{"text": val_str, "size_pt": 15.5, "color_hex": BW["ink"], "bold": True}]
+        if rate_str:
+            runs.append({"text": f"  ({rate_str})", "size_pt": 12.0, "color_hex": BW["link"], "bold": True})
+        shapes.append(
+            xml_rich_textbox(seq.next(), f"漏斗数值-{idx}", [runs], (val_x, cy - 0.24, val_w, 0.48), default_font=font, align="l", anchor="ctr")
+        )
+
+    if has_insight:
+        shapes.append(
+            xml_shape(seq.next(), "漏斗洞察卡", (ins_x, y_start, ins_w, avail_h), prst="roundRect", radius_in=0.22, fill_xml=xml_gradient_fill(SATIN_CARD_STOPS, 165.0), line_xml=xml_line(BW["border_soft"], 1.1), effect_xml=xml_blue_shadow("1D6EF5", 9, 14, 3.5))
+        )
+        cur_y = y_start + 0.30
+        i_eyebrow = str(insight.get("eyebrow", "全链路总转化")).strip()
+        shapes.append(
+            xml_textbox(seq.next(), "洞察眉标", i_eyebrow, (ins_x + 0.28, cur_y, ins_w - 0.56, 0.28), font_name=font, font_size_pt=11.0, color_hex=BW["link"], bold=True, anchor="ctr")
+        )
+        cur_y += 0.38
+        i_val = str(insight.get("value", "")).strip()
+        if i_val:
+            shapes.append(
+                xml_textbox(seq.next(), "总转化率", i_val, (ins_x + 0.28, cur_y, ins_w - 0.56, 0.78), font_name=font, font_size_pt=38.0, color_hex=BW["link"], bold=True, anchor="ctr")
+            )
+            cur_y += 0.90
+        i_lbl = str(insight.get("label", "")).strip()
+        if i_lbl:
+            shapes.append(
+                xml_textbox(seq.next(), "洞察副标", i_lbl, (ins_x + 0.28, cur_y, ins_w - 0.56, 0.34), font_name=font, font_size_pt=12.5, color_hex=BW["ink"], bold=True, anchor="ctr")
+            )
+            cur_y += 0.44
+        shapes.append(
+            xml_shape(seq.next(), "洞察分割线", (ins_x + 0.28, cur_y, ins_w - 0.56, 0.012), prst="rect", radius_in=None, fill_xml=xml_solid_fill(BW["line"]))
+        )
+        pts = insight.get("points", [])
+        if pts:
+            body = "\n".join(f"• {p}" for p in pts)
+            shapes.append(
+                xml_textbox(seq.next(), "洞察要点", body, (ins_x + 0.28, cur_y + 0.18, ins_w - 0.56, max(0.80, (y_start + avail_h) - cur_y - 0.34)), font_name=font, font_size_pt=12.0, color_hex=BW["muted"], line_spacing_pct=148000, anchor="t")
+            )
+
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
+def build_quadrant(slide: Dict[str, Any], style: str, font: str, slide_no: int, total: int) -> Tuple[str, List[str]]:
+    """Light Blue-White 2x2 strategic quadrant matrix (clean crosshair axes, optional single highlighted quadrant)."""
+    seq = ShapeSeq()
+    shapes: List[str] = []
+    top = add_standard_header(shapes, seq, slide, font, slide_no, total, draw_divider=False)
+
+    y_axis = str(slide.get("y_axis", "战略价值 ↑")).strip()
+    x_axis = str(slide.get("x_axis", "落地成熟度 →")).strip()
+    quads = slide.get("quadrants", [])  # order: [top-left, top-right, bottom-left, bottom-right]
+
+    gx = 1.50
+    gw = 12.58 - gx  # 11.08"
+    gy = top + 0.14
+    y_end = (6.16 if slide.get("footer") else 6.40)
+    gh = y_end - gy
+    gap = 0.24
+    qw = (gw - gap) / 2.0
+    qh = (gh - gap) / 2.0
+
+    # Axis labels (outside 2x2 grid, clean & unobstructed)
+    shapes.append(
+        xml_textbox(seq.next(), "纵轴标签", y_axis, (0.72, gy + gh / 2.0 - 0.55, 0.72, 1.10), font_name=font, font_size_pt=10.5, color_hex=BW["link"], bold=True, align="ctr", anchor="ctr")
+    )
+    shapes.append(
+        xml_textbox(seq.next(), "横轴标签", x_axis, (gx, y_end + 0.08, gw, 0.30), font_name=font, font_size_pt=11.0, color_hex=BW["link"], bold=True, align="ctr", anchor="ctr")
+    )
+
+    # Subtle crosshair axis lines through center gap
+    mid_x = gx + qw + gap / 2.0
+    mid_y = gy + qh + gap / 2.0
+    shapes.append(xml_shape(seq.next(), "象限纵轴", (mid_x, gy, 0.014, gh), prst="rect", radius_in=None, fill_xml=xml_solid_fill("B8D4FA")))
+    shapes.append(xml_shape(seq.next(), "象限横轴", (gx, mid_y, gw, 0.014), prst="rect", radius_in=None, fill_xml=xml_solid_fill("B8D4FA")))
+
+    for idx, q in enumerate(quads, start=1):
+        r, c = divmod(idx - 1, 2)
+        qx = gx + c * (qw + gap)
+        qy = gy + r * (qh + gap)
+        is_hi = bool(q.get("highlight"))
+        fill_xml = (
+            xml_gradient_fill([(0, "D6E8FF", None), (40, "EEF6FF", None), (100, "FFFFFF", None)], 150.0)
+            if is_hi
+            else xml_gradient_fill(SATIN_CARD_STOPS, 165.0)
+        )
+        ln_xml = xml_line("8CB9FA", 1.3) if is_hi else xml_line(BW["border_soft"], 1.05)
+        eff_xml = xml_blue_shadow("1D6EF5", 12, 14, 3.5) if is_hi else xml_blue_shadow("1D6EF5", 7, 12, 3.0)
+
+        shapes.append(
+            xml_shape(seq.next(), f"象限卡-{idx}", (qx, qy, qw, qh), prst="roundRect", radius_in=0.18, fill_xml=fill_xml, line_xml=ln_xml, effect_xml=eff_xml)
+        )
+        tag = str(q.get("tag", "")).strip()
+        tag_reserve = 0.0
+        if tag:
+            tw = measure_pill_width_in(tag, 10.0, 0.95, qw * 0.42, pad_in=0.30)
+            tag_reserve = tw + 0.14
+            shapes.append(
+                xml_pill_badge(seq.next(), f"象限策略-{idx}", tag, (qx + qw - 0.24 - tw, qy + 0.20, tw, 0.28), "FFFFFF" if is_hi else BW["tint"], BW["link"], "A5C7FA", font_name=font, font_size_pt=10.0)
+            )
+        shapes.append(
+            xml_textbox(seq.next(), f"象限标题-{idx}", str(q.get("title", "")), (qx + 0.26, qy + 0.18, qw - 0.52 - tag_reserve, 0.34), font_name=font, font_size_pt=14.5, color_hex=BW["sky_sub"] if is_hi else BW["ink"], bold=True, anchor="ctr")
+        )
+        items = q.get("items", [])
+        body = "\n".join(f"• {it}" for it in items)
+        shapes.append(
+            xml_textbox(seq.next(), f"象限条目-{idx}", body, (qx + 0.26, qy + 0.62, qw - 0.52, max(0.70, qh - 0.78)), font_name=font, font_size_pt=12.5, color_hex=BW["ink"] if is_hi else BW["muted"], line_spacing_pct=144000, anchor="t")
+        )
+
+    add_footer_note(shapes, seq, slide, font)
+    return LIGHT_PAGE_BG, shapes
+
+
 def build_deck(
     spec: Dict[str, Any],
     base_dir: Path,
@@ -2302,6 +2609,7 @@ def build_deck(
                 "bento-grid", "contrast-split",
                 "apple-section-divider", "apple-bar-chart", "apple-bento-6",
                 "apple-feature-open", "apple-spec-compare", "apple-stage-roadmap",
+                "waterfall", "funnel", "quadrant",
             )
             else req_style
         )
@@ -2350,6 +2658,12 @@ def build_deck(
             bg_xml, shapes = build_apple_spec_compare(s, eff_style, font, idx, total)
         elif stype == "apple-stage-roadmap":
             bg_xml, shapes = build_apple_stage_roadmap(s, eff_style, font, idx, total)
+        elif stype == "waterfall":
+            bg_xml, shapes = build_waterfall(s, eff_style, font, idx, total)
+        elif stype == "funnel":
+            bg_xml, shapes = build_funnel(s, eff_style, font, idx, total)
+        elif stype == "quadrant":
+            bg_xml, shapes = build_quadrant(s, eff_style, font, idx, total)
         elif stype == "closing-quote":
             bg_xml, shapes, rels, extra_meta = build_closing_quote(
                 s, base_dir, deck_theme, deck_title_font, deck_body_font, jpeg_quality, bg_size, force_text_mode, add_media

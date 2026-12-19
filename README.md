@@ -2,9 +2,9 @@
 
 # kitt-ppt-design
 
-**给 AI 用的高审美 PPT 设计 Skill：融合冷蓝实景封面、浅蓝白苹果风模板库、五段渐变对照列、三方职责矩阵、既有母版美化与暖金书法结尾，零依赖输出 20 种原生可编辑 PPTX。**
+**给 AI 用的高审美 PPT 设计 Skill：融合冷蓝实景封面、浅蓝白数据看板（Bento/瀑布/漏斗/四象限/横柱）、五段渐变对照列、三方职责矩阵、既有母版美化与暖金书法结尾，零依赖输出 23 种原生可编辑 PPTX。**
 
-[![Version](https://img.shields.io/badge/version-v3.3.1-1d4ed8?style=flat-square)](./SKILL.md)
+[![Version](https://img.shields.io/badge/version-v3.4.0-1d4ed8?style=flat-square)](./SKILL.md)
 [![Runtime](https://img.shields.io/badge/python-%E2%89%A53.9%20%2B%20Pillow-0f2a52?style=flat-square)](./SKILL.md)
 [![Dependencies](https://img.shields.io/badge/python--pptx%20dependency-0-059669?style=flat-square)](./scripts/build_ppt.py)
 [![License](https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square)](./LICENSE)
@@ -15,16 +15,16 @@
 
 直接让 AI 做汇报 PPT，经常出现版式杂乱带默认灰影、圆角变形、中文字体跨设备回退错位，或者把整页渲染成大图无法改字、结尾金句页缺乏情绪收束的问题。
 
-这个 Skill 的做法很简单：**把冷蓝实景摄影封面、浅蓝白苹果设计风格模板库（开放横柱 / 六格 Bento / 开放三列能力 / 规格对照 / 非对称阶段叙事 / 极简章节过渡）、五段连续渐变重点列、三方职责矩阵、暖金书法结尾金句页，与纯 Python 标准库 + Pillow 的原生 OOXML 富文本工具链收在一起**。无需安装 `python-pptx` 或 `matplotlib`，一份 JSON 即可组合全部 20 种页型，并由自动化体检、SHA-256 指纹绑定与多页 Contact Sheet 渲染兜底。
+这个 Skill 的做法很简单：**把冷蓝实景摄影封面、浅蓝白数据与战略页型（Bento / 开放横柱 / 增长桥瀑布图 / 转化漏斗 / 四象限矩阵 / 规格对照 / 非对称阶段叙事）、五段连续渐变重点列、三方职责矩阵、暖金书法结尾金句页，与纯 Python 标准库 + Pillow 的原生 OOXML 富文本工具链收在一起**。无需安装 `python-pptx` 或 `matplotlib`，一份 JSON 即可组合全部 23 种页型，并由自动化体检、SHA-256 指纹绑定与多页 Contact Sheet 渲染兜底。
 
 ## 效果预览
 
-以下为同一份 **12 页完整示例样稿** 的全览（涵盖实景封面、章节过渡、Bento 数据总览、水平柱状图、六格全景、五段渐变对照、三方职责矩阵、三列能力、规格对照、前后对比、阶段路线与书法收尾；正文全为原生可编辑形状与文本，P12 书法主标为可移动/替换的透明 PNG，支持 `--emit-both` 同步输出全文本可编辑替代版）：
+以下为同一份 **15 页完整示例样稿** 的全览（涵盖实景封面、章节过渡、Bento 数据总览、水平柱状图、六格全景、增长桥瀑布图、转化漏斗、五段渐变对照、三方职责矩阵、三列能力、规格对照、前后对比、四象限矩阵、阶段路线与书法收尾；正文全为原生可编辑形状与文本，P15 书法主标为可移动/替换的透明 PNG，支持 `--emit-both` 同步输出全文本可编辑替代版）：
 
 <p align="center">
-  <img src="examples/preview-showcase-12-v331.png" alt="kitt-ppt-design 12 页完整示例总览" />
+  <img src="examples/preview-showcase-15-v340.png" alt="kitt-ppt-design 15 页完整示例总览" />
   <br />
-  <sub><strong>12 页完整示例样稿总览</strong> · 原生可编辑 OOXML，零 <code>python-pptx</code> 依赖 · <a href="./assets/kitt-ppt-showcase.pptx">下载 12 页完整样稿 (.pptx)</a> · <a href="./assets/closing-quote-calligraphy.pptx">书法结尾样页 (.pptx)</a></sub>
+  <sub><strong>15 页完整示例样稿总览</strong> · 原生可编辑 OOXML，零 <code>python-pptx</code> 依赖 · <a href="./assets/kitt-ppt-showcase.pptx">下载 15 页完整样稿 (.pptx)</a> · <a href="./assets/closing-quote-calligraphy.pptx">书法结尾样页 (.pptx)</a></sub>
 </p>
 
 > 预览图中的指标、模式名称与金句均为虚构示例数据，只展示版式和质感；实际使用时按你的真实汇报内容替换即可。
@@ -33,7 +33,7 @@
 
 ## 能解决什么问题
 
-- **20 种原生页型覆盖全场景**：完整涵盖冷蓝实景封面、6 套全新苹果风浅蓝白模板（开放横柱、六格 Bento、开放三列能力、关键规格对照、非对称阶段叙事、极简章节过渡）、招牌五段渐变对照列、三方职责矩阵、前后强对比与暖金书法收尾。
+- **23 种原生页型覆盖全场景**：完整涵盖冷蓝实景封面、Bento 数据总览、水平柱状图、增长桥瀑布图、转化漏斗、四象限战略矩阵、开放三列能力、关键规格对照、五段渐变对照列、三方职责矩阵、前后强对比、非对称阶段路线与暖金书法收尾。
 - **单段富文本 + 零灰影原生 OOXML**：零第三方 `python-pptx` 依赖，原生支持单段多样式富文本（超大数字+单位、主句关键词异色高亮）、清零主题默认灰影、只用 `#1D6EF5` 蓝色柔影、等比换算圆角，并为每个中文 run 双声明 `<a:ea>` + `<a:latin>`。
 - **既有企业 PPT 局部美化不毁母版**：支持保留原画布尺寸、企业母版底纹、动态页码与用户指定不改区，并通过 `--preserve-from` 对保留区 XML 做逐字节一致性校验。
 - **体检门禁 + Contact Sheet 总览兜底**：黑底白字书法图一键提取实心饱满 RGBA PNG 并自动光学对齐；交付前跑通全字段体检、SHA-256 指纹绑定与 `--contact-sheet` 整套多页视觉节奏总览。
@@ -58,7 +58,7 @@ flowchart LR
 
 ---
 
-## 20 种原生页型速查
+## 23 种原生页型速查
 
 | 页型 ID | 分类 | 适用场景 | 核心视觉配方 |
 |---|---|---|---|
@@ -69,6 +69,8 @@ flowchart LR
 | `bento-grid` | 数据与图表 | 核心数据总览 | 非对称便当盒 + 数学比例进度条 + 皇家蓝焦点卡 + 墨蓝结论条 |
 | `apple-bar-chart` | 数据与图表 | 水平对比柱图 | 开放画布严格数学比例柱条 + 零网格线 + 单皇家蓝焦柱 |
 | `apple-bento-6` | 数据与图表 | 全景 Bento 墙 | 真六格（30/40/30）+ 严格比例竖向增长柱趋势卡，纯浅蓝白 |
+| `waterfall` | 数据与图表 | 增长桥/利润桥 | 严格累计和校验 + 阶梯连线 + 增项天蓝/减项克制红/期末皇家蓝 |
+| `funnel` | 数据与图表 | 转化漏斗分析 | 严格等比居中渐浅蓝漏斗条 + 转化率标注 + 右侧缎面洞察卡 |
 | `hero-metric` | 数据与图表 | 单指标超大字 | 无卡片 88–108pt 主数值 + 单位混排 + 单一语义胶囊 + 45% 留白 |
 | `metric-ledger` | 数据与图表 | 多维指标账单 | 3–6 行水平细线秩序 + 右对齐富文本数值 + 语义状态胶囊 |
 | `kpi-cards` | 数据与图表 | KPI 与要点总览 | 3–4 枚大数字 KPI 缎面卡 + 下方要点拆解（无边线装饰条） |
@@ -77,6 +79,7 @@ flowchart LR
 | `role-matrix` | 方案与对照 | 多方职责矩阵 | 白瓷蓝核心 / 浅香槟协同 / 冷珠灰蓝兜底 + 图例 + 跨列虚线 |
 | `apple-spec-compare` | 方案与对照 | 关键规格对照 | 左 35% 选型结论 + 右 65% 同维度规格对照 + 仅推荐列浅蓝渐变 |
 | `contrast-split` | 方案与对照 | 改造前后强对比 | 浅蓝白双栏大数字反差（灰蓝旧态 vs 天蓝渐变新态）+ 居中 `→` 徽章 |
+| `quadrant` | 方案与对照 | 业务四象限矩阵 | 2×2 十字中轴战略矩阵，仅焦点象限浅蓝连续渐变高亮 |
 | `split-statement` | 方案与对照 | 核心原则拆解 | 瑞士 16 列网格左宣言 + 垂直细线 + 右侧 2–4 条编号论点 |
 | `apple-stage-roadmap` | 规划与收束 | 阶段叙事路线 | 30/40/30 非对称三阶段，仅当前阶段 40% 皇家蓝反白高亮 |
 | `timeline` | 规划与收束 | 阶段与路线图 | 3–5 阶段水平连线 + 白边圆形节点徽章 + 阶段详情卡 |
@@ -125,7 +128,7 @@ https://github.com/kittstatham/kitt-ppt-design
 
 ```text
 kitt-ppt-design/
-├── SKILL.md                           # Skill 主入口：3 大模式、20 种页型与铁律
+├── SKILL.md                           # Skill 主入口：3 大模式、23 种页型与铁律
 ├── DESIGN.md                          # 机读设计契约：蓝白双风格、苹果风模板与金句 Token
 ├── README.md
 ├── LICENSE                            # MIT 许可
@@ -137,20 +140,20 @@ kitt-ppt-design/
 │   └── prompt-recipes.md              # 负空间背景 + 黑底白字书法生图配方
 ├── scripts/
 │   ├── ooxml_core.py                  # 纯标准库 + Pillow 原生 OOXML 与富文本底层内核
-│   ├── build_ppt.py                   # 20 页型全能 PPTX 构建器（含 Pillow 测宽与数学比例护栏）
+│   ├── build_ppt.py                   # 23 页型全能 PPTX 构建器（含 Pillow 测宽与数学比例护栏）
 │   ├── restyle_slide.py               # 既有企业 PPT 指定页局部美化（保母版与保留区）
 │   ├── audit_ppt.py                   # 自动化体检门禁 + 分列归属核验 + SHA-256 + Contact Sheet
 │   ├── extract_calligraphy.py         # 书法透明图提取、实心化与安全留白修复
 │   ├── build_quote_pptx.py            # 兼容入口（默认 closing-quote）
 │   └── audit_quote_pptx.py            # 兼容入口（转发至 audit_ppt.py）
 ├── assets/
-│   ├── kitt-ppt-showcase.pptx         # 12 页完整示例样稿（覆盖核心数据/对照/矩阵/路线与首尾摄影）
+│   ├── kitt-ppt-showcase.pptx         # 15 页完整示例样稿（覆盖数据/瀑布/漏斗/对照/矩阵/四象限与首尾摄影）
 │   ├── closing-quote-calligraphy.pptx # 3 页书法透明图版结尾样页
 │   └── closing-quote-samples.pptx     # 3 页全文本可编辑结尾样页
 └── examples/
     ├── full-deck-spec.json            # 完整示例 Spec
     ├── sample-spec.json               # 结尾金句页示例 Spec
-    ├── preview-showcase-12-v331.png   # 12 页完整示例 Contact Sheet 预览图
+    ├── preview-showcase-15-v340.png   # 15 页完整示例 Contact Sheet 预览图
     ├── preview-photo-cover.png        # 冷蓝大场景实景摄影封面预览图
     ├── preview-bento-grid.png         # 浅蓝白 Apple Bento 数据总览预览图
     ├── preview-contrast-split.png     # 浅蓝白前后强对比预览图
