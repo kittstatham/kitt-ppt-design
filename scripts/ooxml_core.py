@@ -12,6 +12,7 @@ Enforces:
 from __future__ import annotations
 
 import io
+import math
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import datetime, timezone
@@ -495,7 +496,182 @@ def xml_picture(
     )
 
 
-def wrap_slide_xml(bg_fill_xml: str, shapes: Sequence[str]) -> str:
+def xml_custom_polygon(
+    shape_id: int,
+    name: str,
+    points_in: Sequence[Tuple[float, float]],
+    fill_xml: str = "<a:noFill/>",
+    line_xml: str = '<a:ln><a:noFill/></a:ln>',
+    closed: bool = True,
+    effect_xml: str = "<a:effectLst/>",
+) -> str:
+    """Create a vector polygon or polyline using <a:custGeom> in slide-inch coordinates."""
+    if len(points_in) < 2:
+        return ""
+    xs = [p[0] for p in points_in]
+    ys = [p[1] for p in points_in]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    w_in = max(0.01, max_x - min_x)
+    h_in = max(0.01, max_y - min_y)
+    x_emu, y_emu = in_to_emu(min_x), in_to_emu(min_y)
+    w_emu, h_emu = max(12700, in_to_emu(w_in)), max(12700, in_to_emu(h_in))
+    SCALE = 10000
+
+    def pt(px: float, py: float) -> Tuple[int, int]:
+        rx = int(round((px - min_x) / w_in * SCALE)) if max_x > min_x else 0
+        ry = int(round((py - min_y) / h_in * SCALE)) if max_y > min_y else 0
+        return rx, ry
+
+    x0, y0 = pt(points_in[0][0], points_in[0][1])
+    cmds = [f'<a:moveTo><a:pt x="{x0}" y="{y0}"/></a:moveTo>']
+    for px, py in points_in[1:]:
+        rx, ry = pt(px, py)
+        cmds.append(f'<a:lnTo><a:pt x="{rx}" y="{ry}"/></a:lnTo>')
+    if closed:
+        cmds.append("<a:close/>")
+    fill_attr = "" if closed else ' fill="none"'
+    return (
+        f'<p:sp>'
+        f'<p:nvSpPr><p:cNvPr id="{shape_id}" name="{esc_attr(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+        f'<p:spPr>'
+        f'<a:xfrm><a:off x="{x_emu}" y="{y_emu}"/><a:ext cx="{w_emu}" cy="{h_emu}"/></a:xfrm>'
+        f'<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="{SCALE}" b="{SCALE}"/>'
+        f'<a:pathLst><a:path w="{SCALE}" h="{SCALE}"{fill_attr}>{"".join(cmds)}</a:path></a:pathLst></a:custGeom>'
+        f'{fill_xml}{line_xml}{effect_xml}'
+        f'</p:spPr>'
+        f'</p:sp>'
+    )
+
+
+def xml_ring_sector(
+    shape_id: int,
+    name: str,
+    cx: float,
+    cy: float,
+    outer_r: float,
+    inner_r: float,
+    start_deg: float,
+    end_deg: float,
+    fill_hex: str,
+    alpha: int = 100000,
+    line_hex: Optional[str] = None,
+    steps: int = 36,
+) -> str:
+    """Create a smooth vector donut/gauge ring sector using <a:custGeom>."""
+    span = end_deg - start_deg
+    if abs(span) < 0.2:
+        return ""
+    n = max(6, int(round(steps * abs(span) / 360.0)) + 2)
+    pts: List[Tuple[float, float]] = []
+    for i in range(n + 1):
+        ang = math.radians(start_deg + span * i / n)
+        pts.append((cx + outer_r * math.cos(ang), cy + outer_r * math.sin(ang)))
+    for i in range(n, -1, -1):
+        ang = math.radians(start_deg + span * i / n)
+        pts.append((cx + inner_r * math.cos(ang), cy + inner_r * math.sin(ang)))
+    ln = xml_line(line_hex, 0.75) if line_hex else '<a:ln><a:noFill/></a:ln>'
+    return xml_custom_polygon(shape_id, name, pts, fill_xml=xml_solid_fill(fill_hex, alpha), line_xml=ln, closed=True)
+
+
+def xml_sankey_ribbon(
+    shape_id: int,
+    name: str,
+    x1: float,
+    y1a: float,
+    y1b: float,
+    x2: float,
+    y2a: float,
+    y2b: float,
+    fill_hex: str,
+    alpha: int = 42000,
+) -> str:
+    """Create a smooth cubic-Bezier Sankey flow ribbon between two vertical intervals."""
+    pts: List[Tuple[float, float]] = []
+    steps = 18
+    xm = (x1 + x2) * 0.5
+
+    def cubic(p0: Tuple[float, float], p1: Tuple[float, float], p2: Tuple[float, float], p3: Tuple[float, float], t: float) -> Tuple[float, float]:
+        mt = 1.0 - t
+        return (
+            mt**3 * p0[0] + 3 * mt**2 * t * p1[0] + 3 * mt * t**2 * p2[0] + t**3 * p3[0],
+            mt**3 * p0[1] + 3 * mt**2 * t * p1[1] + 3 * mt * t**2 * p2[1] + t**3 * p3[1],
+        )
+
+    for i in range(steps + 1):
+        pts.append(cubic((x1, y1a), (xm, y1a), (xm, y2a), (x2, y2a), i / steps))
+    for i in range(steps, -1, -1):
+        pts.append(cubic((x1, y1b), (xm, y1b), (xm, y2b), (x2, y2b), i / steps))
+    return xml_custom_polygon(shape_id, name, pts, fill_xml=xml_solid_fill(fill_hex, alpha), closed=True)
+
+
+def xml_transition(kind: str = "fade", speed: str = "med") -> str:
+    """Generate standards-compliant OOXML slide transition (<p:transition>)."""
+    k = (kind or "none").lower().strip()
+    if k in ("none", "off", ""):
+        return ""
+    spd = speed if speed in ("slow", "med", "fast") else "med"
+    if k == "push":
+        inner = '<p:push dir="l"/>'
+    elif k == "wipe":
+        inner = '<p:wipe dir="l"/>'
+    elif k == "cover":
+        inner = '<p:cover dir="l"/>'
+    elif k == "zoom":
+        inner = '<p:zoom dir="in"/>'
+    else:
+        inner = '<p:fade thruBlk="0"/>'
+    return f'<p:transition spd="{spd}">{inner}</p:transition>'
+
+
+def xml_timing_stagger(
+    shape_ids: Sequence[int],
+    effect: str = "fade",
+    step_ms: int = 90,
+    duration_ms: int = 340,
+    start_delay_ms: int = 120,
+) -> str:
+    """Generate standards-compliant OOXML staggered entrance animations (<p:timing>)."""
+    ids = [int(i) for i in shape_ids if int(i) > 1]
+    if not ids:
+        return ""
+    flt = "wipe(right)" if effect == "wipe-right" else ("wipe(up)" if effect == "wipe-up" else "fade")
+    preset_id = "22" if effect.startswith("wipe") else "10"
+    cid = 10
+    nodes: List[str] = []
+    for idx, sid in enumerate(ids):
+        delay = start_delay_ms + idx * step_ms
+        n_par1, n_par2, n_set, n_eff = cid, cid + 1, cid + 2, cid + 3
+        cid += 4
+        nodes.append(
+            f'<p:par><p:cTn id="{n_par1}" fill="hold">'
+            f'<p:stCondLst><p:cond delay="{delay}"/></p:stCondLst>'
+            f'<p:childTnLst><p:par><p:cTn id="{n_par2}" presetID="{preset_id}" presetClass="entr" presetSubtype="0" fill="hold" nodeType="withEffect">'
+            f'<p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+            f'<p:childTnLst>'
+            f'<p:set><p:cBhvr><p:cTn id="{n_set}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>'
+            f'<p:tgtEl><p:spTgt spid="{sid}"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr>'
+            f'<p:to><p:strVal val="visible"/></p:to></p:set>'
+            f'<p:animEffect transition="in" filter="{flt}"><p:cBhvr><p:cTn id="{n_eff}" dur="{duration_ms}"/>'
+            f'<p:tgtEl><p:spTgt spid="{sid}"/></p:tgtEl></p:cBhvr></p:animEffect>'
+            f'</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>'
+        )
+    return (
+        '<p:timing><p:tnLst><p:par>'
+        '<p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'
+        '<p:seq concurrent="1" nextAc="seek">'
+        '<p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>'
+        '<p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
+        f'{"".join(nodes)}'
+        '</p:childTnLst></p:cTn></p:par>'
+        '</p:childTnLst></p:cTn>'
+        '<p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>'
+        '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>'
+        '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>'
+    )
+
+
+def wrap_slide_xml(bg_fill_xml: str, shapes: Sequence[str], transition_xml: str = "", timing_xml: str = "") -> str:
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
@@ -508,6 +684,7 @@ def wrap_slide_xml(bg_fill_xml: str, shapes: Sequence[str]) -> str:
         f'{"".join(shapes)}'
         '</p:spTree></p:cSld>'
         '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>'
+        f'{transition_xml}{timing_xml}'
         '</p:sld>'
     )
 

@@ -218,8 +218,11 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
         add(f"rows[{i}].actual_text", row.get("actual_text"))
         add(f"rows[{i}].target_text", row.get("target_text"))
         for j, cell in enumerate(row.get("cells", []), start=1):
-            add(f"rows[{i}].cells[{j}].title", cell.get("title"))
-            add(f"rows[{i}].cells[{j}].body", cell.get("body"))
+            if isinstance(cell, dict):
+                add(f"rows[{i}].cells[{j}].title", cell.get("title"))
+                add(f"rows[{i}].cells[{j}].body", cell.get("body"))
+            else:
+                add(f"rows[{i}].cells[{j}]", cell)
     for i, st in enumerate(slide_spec.get("steps", []), start=1):
         add(f"steps[{i}].phase", st.get("phase"))
         add(f"steps[{i}].title", st.get("title"))
@@ -296,15 +299,22 @@ def collect_expected_spec_texts(slide_spec: Dict[str, Any]) -> List[Tuple[str, s
     insight = slide_spec.get("insight")
     if isinstance(insight, dict):
         add("insight.eyebrow", insight.get("eyebrow"))
+        add("insight.tag", insight.get("tag"))
         add("insight.value", insight.get("value"))
         add("insight.label", insight.get("label"))
+        add("insight.headline", insight.get("headline"))
+        add("insight.body", insight.get("body"))
         add("insight.points", insight.get("points"))
+        add("insight.bullets", insight.get("bullets"))
     for i, q in enumerate(slide_spec.get("quadrants", []), start=1):
         add(f"quadrants[{i}].title", q.get("title"))
         add(f"quadrants[{i}].tag", q.get("tag"))
         add(f"quadrants[{i}].items", q.get("items"))
     for i, s_name in enumerate(slide_spec.get("series", []), start=1):
-        add(f"series[{i}]", s_name)
+        if isinstance(s_name, dict):
+            add(f"series[{i}].name", s_name.get("name"))
+        else:
+            add(f"series[{i}]", s_name)
     return out
 
 

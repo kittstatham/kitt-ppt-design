@@ -2,9 +2,9 @@
 
 # kitt-ppt-design
 
-**给 AI 用的高审美 PPT 设计 Skill：融合浅蓝科技地球封面、浅蓝白数据看板（Bento/瀑布/漏斗/子弹图/占比/四象限）、五段渐变对照列、三方职责矩阵、既有母版美化与暖金书法结尾，零依赖输出 25 种原生可编辑 PPTX。**
+**给 AI 用的高审美 PPT 设计 Skill：融合浅蓝科技地球封面、54 种原生可编辑商业/数据/战略/动效页型、免费可商用普惠体 + Barlow 分体排版、既有母版美化与暖金书法结尾，零依赖输出原生可编辑 PPTX。**
 
-[![Version](https://img.shields.io/badge/version-v3.5.0-1d4ed8?style=flat-square)](./SKILL.md)
+[![Version](https://img.shields.io/badge/version-v3.6.0-1d4ed8?style=flat-square)](./SKILL.md)
 [![Runtime](https://img.shields.io/badge/python-%E2%89%A53.9%20%2B%20Pillow-0f2a52?style=flat-square)](./SKILL.md)
 [![Dependencies](https://img.shields.io/badge/python--pptx%20dependency-0-059669?style=flat-square)](./scripts/build_ppt.py)
 [![License](https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square)](./LICENSE)
@@ -19,12 +19,14 @@
 
 ## 效果预览
 
-以下为同一份 **25 页全量模板母本** 的总览（完整覆盖全部 25 种原生可编辑页型：浅蓝科技地球封面、目录议程、章节过渡、核心观点宣言、超大单指标、KPI 指标卡、Bento 数据总览、水平柱状图、六格全景、增长桥瀑布图、转化漏斗、目标子弹图、100% 堆叠占比、五段渐变对照、三方职责矩阵、三列能力、规格对照、前后对比、四象限矩阵、左右分栏论点、时间轴、阶段路线、指标账单、总结行动与书法收尾；正文全为原生可编辑形状与文本，P25 书法主标为可移动/替换的透明 PNG，支持 `--emit-both` 同步输出全文本可编辑替代版）：
+以下为同一份 **54 页全量模板母本** 的总览（完整覆盖全部 **54 种原生可编辑页型** + 原生 OOXML 页间切换与图表入场动效 + 100% 免费可商用 `Alibaba PuHuiTi` + `Barlow` 字体；P54 书法主标为可移动/替换的透明 PNG，支持 `--emit-both` 同步输出全文本可编辑替代版）：
 
 <p align="center">
-  <img src="examples/preview-templates-25-v354.png" alt="kitt-ppt-design 25 页全量模板母本总览" />
+  <img src="examples/preview-templates-54-p1-v360.png" alt="kitt-ppt-design 54 页全量模板母本总览（P01-P27）" />
   <br />
-  <sub><strong>25 页全量模板母本总览</strong> · 原生可编辑 OOXML，零 <code>python-pptx</code> 依赖 · <a href="./assets/kitt-ppt-templates-25.pptx">下载 25 页全量模板 (.pptx)</a> · <a href="./assets/closing-quote-calligraphy.pptx">书法结尾样页 (.pptx)</a></sub>
+  <img src="examples/preview-templates-54-p2-v360.png" alt="kitt-ppt-design 54 页全量模板母本总览（P28-P54）" />
+  <br />
+  <sub><strong>54 页全量模板母本总览</strong> · 原生可编辑 OOXML + 动效，零 <code>python-pptx</code> 依赖 · <a href="./assets/kitt-ppt-templates-54.pptx">下载 54 页全量模板 (.pptx)</a> · <a href="./assets/closing-quote-calligraphy.pptx">书法结尾样页 (.pptx)</a></sub>
 </p>
 
 > 预览图中的指标、模式名称与金句均为虚构示例数据，只展示版式和质感；实际使用时按你的真实汇报内容替换即可。
@@ -141,22 +143,24 @@ kitt-ppt-design/
 │   ├── golden-photography.md          # 暖金摄影与多主题视觉意象参考
 │   └── prompt-recipes.md              # 负空间背景 + 黑底白字书法生图配方
 ├── scripts/
-│   ├── ooxml_core.py                  # 纯标准库 + Pillow 原生 OOXML 与富文本底层内核
-│   ├── build_ppt.py                   # 25 页型全能 PPTX 构建器（含 Pillow 测宽与数学同源护栏）
+│   ├── ooxml_core.py                  # 纯标准库 + Pillow 原生 OOXML、矢量几何与动效内核
+│   ├── build_ppt.py                   # 54 页型全能 PPTX 构建器（含中英数字分体与动效编排）
+│   ├── builders_ext.py                # 29 种扩展图表/矩阵/排期/叙事与动效页型构建器
 │   ├── restyle_slide.py               # 既有企业 PPT 指定页局部美化（保母版与保留区）
 │   ├── audit_ppt.py                   # 自动化体检门禁 + 分列归属核验 + SHA-256 + Contact Sheet
 │   ├── extract_calligraphy.py         # 书法透明图提取、实心化与安全留白修复
 │   ├── build_quote_pptx.py            # 兼容入口（默认 closing-quote）
 │   └── audit_quote_pptx.py            # 兼容入口（转发至 audit_ppt.py）
 ├── assets/
-│   ├── kitt-ppt-templates-25.pptx     # 25 页全量可复用模板母本（完整覆盖全部 25 种页型）
+│   ├── kitt-ppt-templates-54.pptx     # 54 页全量可复用模板母本（完整覆盖全部 54 种页型与原生动效）
 │   ├── closing-quote-calligraphy.pptx # 3 页书法透明图版结尾样页
 │   ├── closing-quote-samples.pptx     # 3 页全文本可编辑结尾样页
 │   └── backgrounds/                   # 封面科技地球底图、暖金实景底图与书法透明图（支持离线一键重建）
 └── examples/
-    ├── full-deck-spec.json            # 全量 25 页可复用模板 Spec
+    ├── full-deck-spec.json            # 全量 54 页可复用模板 Spec
     ├── sample-spec.json               # 结尾金句页示例 Spec
-    ├── preview-templates-25-v354.png  # 25 页全量模板母本 Contact Sheet 预览图
+    ├── preview-templates-54-p1-v360.png  # 54 页全量模板母本 Contact Sheet（P01-P27）
+    ├── preview-templates-54-p2-v360.png  # 54 页全量模板母本 Contact Sheet（P28-P54）
     ├── preview-photo-cover.png        # 冷蓝大场景实景摄影封面预览图
     ├── preview-bento-grid.png         # 浅蓝白 Apple Bento 数据总览预览图
     ├── preview-contrast-split.png     # 浅蓝白前后强对比预览图

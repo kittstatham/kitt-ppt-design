@@ -45,7 +45,10 @@ from ooxml_core import (
     xml_shape,
     xml_solid_fill,
     xml_textbox,
+    xml_timing_stagger,
+    xml_transition,
 )
+from builders_ext import EXT_BUILDERS
 
 VALID_STYLES = {"light", "deep"}
 
@@ -2835,12 +2838,15 @@ def build_deck(
         req_style = validate_enum(s.get("style", deck_style), VALID_STYLES, f"slides[{idx}].style")
         eff_style = (
             "light"
-            if stype in (
-                "compare-columns", "role-matrix", "split-statement", "metric-ledger",
-                "bento-grid", "contrast-split",
-                "apple-section-divider", "apple-bar-chart", "apple-bento-6",
-                "apple-feature-open", "apple-spec-compare", "apple-stage-roadmap",
-                "waterfall", "funnel", "quadrant", "bullet", "stacked-bar",
+            if (
+                stype in (
+                    "compare-columns", "role-matrix", "split-statement", "metric-ledger",
+                    "bento-grid", "contrast-split",
+                    "apple-section-divider", "apple-bar-chart", "apple-bento-6",
+                    "apple-feature-open", "apple-spec-compare", "apple-stage-roadmap",
+                    "waterfall", "funnel", "quadrant", "bullet", "stacked-bar",
+                )
+                or stype in EXT_BUILDERS
             )
             else req_style
         )
@@ -2850,6 +2856,8 @@ def build_deck(
         if req_style != eff_style:
             extra_meta["style_note"] = f"{stype} uses light palette per DESIGN.md"
 
+        anim_ids: List[int] = []
+        anim_effect = "fade"
         if stype == "cover":
             bg_xml, shapes, rels, cover_meta = build_cover(s, eff_style, font, base_dir, jpeg_quality, bg_size, add_media)
             extra_meta.update(cover_meta)
@@ -2899,6 +2907,9 @@ def build_deck(
             bg_xml, shapes = build_bullet(s, eff_style, font, idx, total)
         elif stype == "stacked-bar":
             bg_xml, shapes = build_stacked_bar(s, eff_style, font, idx, total)
+        elif stype in EXT_BUILDERS:
+            bg_xml = xml_gradient_fill([(0, "F8FBFF", 100), (100, "EEF4FD", 100)], 270)
+            shapes, anim_ids, anim_effect = EXT_BUILDERS[stype](ShapeSeq(), s, idx, total, font)
         elif stype == "closing-quote":
             bg_xml, shapes, rels, extra_meta = build_closing_quote(
                 s, base_dir, deck_theme, deck_title_font, deck_body_font, jpeg_quality, bg_size, force_text_mode, add_media
@@ -2906,7 +2917,10 @@ def build_deck(
         else:
             raise ValueError(f"Unsupported slide type: {stype!r}")
 
-        slide_xmls.append(wrap_slide_xml(bg_xml, shapes))
+        trans_kind = s.get("transition", spec.get("transition", "fade" if stype in ("cover", "apple-section-divider", "closing-quote") else "fade"))
+        trans_xml = xml_transition(trans_kind) if s.get("animate", spec.get("animate", True)) else ""
+        timing_xml = xml_timing_stagger(anim_ids, effect=anim_effect) if (anim_ids and s.get("animate", spec.get("animate", True))) else ""
+        slide_xmls.append(wrap_slide_xml(bg_xml, shapes, transition_xml=trans_xml, timing_xml=timing_xml))
         rel_items = "".join(f'<Relationship Id="{rid}" Type="{rtype}" Target="{target}"/>' for rid, rtype, target in rels)
         slide_rels_xmls.append(
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
